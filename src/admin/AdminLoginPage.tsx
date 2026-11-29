@@ -47,7 +47,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
       if (!owner && !invitedMember) {
         await signOut(auth);
         throw new Error(
-          `Access Denied: "${signedInEmail}" is not authorized. Only Owners (smartdeveloper125@gmail.com, umairkamboh953@gmail.com) and invited Team Members can log in.`
+          `Access Denied: "${signedInEmail}" is not authorized. Only Owners (elvoravision@gmail.com, smartdeveloper125@gmail.com, umairkamboh953@gmail.com) and invited Team Members can log in.`
         );
       }
 
@@ -136,7 +136,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             <div className="flex items-center gap-2 p-2 rounded-xl bg-black/40 border border-white/5">
               <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
               <div className="text-[11px] leading-tight text-slate-300">
-                <strong className="text-white">Owners:</strong> smartdeveloper125@gmail.com &amp; umairkamboh953@gmail.com
+                <strong className="text-white">Owners:</strong> elvoravision@gmail.com, smartdeveloper125@gmail.com &amp; umairkamboh953@gmail.com
               </div>
             </div>
             <div className="flex items-center gap-2 p-2 rounded-xl bg-black/40 border border-white/5">

@@ -787,7 +787,11 @@ class Database {
   public isOwnerEmail(email: string): boolean {
     if (!email) return false;
     const clean = email.toLowerCase().trim();
-    return clean === 'smartdeveloper125@gmail.com' || clean === 'umairkamboh953@gmail.com';
+    return (
+      clean === 'smartdeveloper125@gmail.com' ||
+      clean === 'umairkamboh953@gmail.com' ||
+      clean === 'elvoravision@gmail.com'
+    );
   }
 
   public isTeamMemberEmail(email: string): boolean {

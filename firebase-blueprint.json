@@ -113,11 +113,13 @@
         "preferredPaymentMethod": { "type": "string", "maxLength": 120 },
         "customizationAddons": { "type": "array" },
         "customerNotes": { "type": "string", "maxLength": 2000 },
+        "orderStatus": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"] },
         "paymentStatus": { "type": "string", "enum": ["Pending Verification", "Verified & Paid", "Rejected"] },
         "deliveryStatus": { "type": "string", "enum": ["Preparing Package", "Delivered", "On Hold"] },
         "deliveryPackageNotes": { "type": "string", "maxLength": 2000 },
         "downloadLink": { "type": "string", "maxLength": 2000 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderNumber", "websiteId", "websiteTitle", "amount", "currency", "customerName", "customerEmail", "paymentStatus", "deliveryStatus", "createdAt"]
     },
@@ -132,11 +134,13 @@
         "currency": { "type": "string", "maxLength": 10 },
         "licenseType": { "type": "string", "maxLength": 120 },
         "preferredPaymentMethod": { "type": "string", "maxLength": 120 },
+        "orderStatus": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Cancelled"] },
         "paymentStatus": { "type": "string", "enum": ["Pending Verification", "Verified & Paid", "Rejected"] },
         "deliveryStatus": { "type": "string", "enum": ["Preparing Package", "Delivered", "On Hold"] },
         "deliveryPackageNotes": { "type": "string", "maxLength": 2000 },
         "downloadLink": { "type": "string", "maxLength": 2000 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderNumber", "websiteTitle", "amount", "currency", "paymentStatus", "deliveryStatus", "createdAt"]
     },
@@ -153,6 +157,50 @@
         "addedBy": { "type": "string", "maxLength": 200 }
       },
       "required": ["id", "email", "role", "addedAt", "addedBy"]
+    },
+    "NotificationSettings": {
+      "title": "NotificationSettings",
+      "description": "Owner-only notification target email and mobile push alert preferences",
+      "type": "object",
+      "properties": {
+        "notificationEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "pushEnabled": { "type": "boolean" },
+        "emailAlertsEnabled": { "type": "boolean" },
+        "notifyOnOrders": { "type": "boolean" },
+        "notifyOnInquiries": { "type": "boolean" },
+        "notifyOnListings": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationEmail", "pushEnabled", "emailAlertsEnabled", "notifyOnOrders", "notifyOnInquiries", "notifyOnListings"]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Non-PII real-time activity notification event for Owner mobile push alerts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["order", "inquiry", "listing", "faq", "category", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "targetEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "message", "targetEmail", "read", "createdAt"]
+    },
+    "PushSubscriptionRecord": {
+      "title": "PushSubscriptionRecord",
+      "description": "Device Web Push subscription metadata tied to verified admin email",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "endpoint": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "endpoint", "updatedAt"]
     }
   },
   "firestore": {
@@ -163,6 +211,10 @@
     "/settings/public": {
       "schema": { "$ref": "#/entities/PublicSettings" },
       "description": "Public storefront contact details, social links, and statistics visibility"
+    },
+    "/settings/notifications": {
+      "schema": { "$ref": "#/entities/NotificationSettings" },
+      "description": "Owner-only notification email and mobile push alert settings"
     },
     "/faqs/{faqId}": {
       "schema": { "$ref": "#/entities/FAQItem" },
@@ -187,6 +239,14 @@
     "/teamMembers/{memberId}": {
       "schema": { "$ref": "#/entities/TeamMember" },
       "description": "Invited team members with add/edit permissions"
+    },
+    "/activityLogs/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Real-time activity notifications for Owner mobile push bar and dashboard feed"
+    },
+    "/pushSubscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscriptionRecord" },
+      "description": "Registered Web Push subscription endpoints per authorized admin account"
     }
   }
 }

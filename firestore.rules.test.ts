@@ -11,5 +11,7 @@ export const DIRTY_DOZEN_CASES = [
   { name: 'Listing array exceeding 30 items', expected: 'PERMISSION_DENIED' },
   { name: 'Oversized description string (>10000 chars)', expected: 'PERMISSION_DENIED' },
   { name: 'Public list query on /orderStatuses', expected: 'PERMISSION_DENIED' },
-  { name: 'Public update on /orders or /orderStatuses', expected: 'PERMISSION_DENIED' }
+  { name: 'Public update on /orders or /orderStatuses', expected: 'PERMISSION_DENIED' },
+  { name: 'Non-owner reading /activityLogs or /settings/notifications', expected: 'PERMISSION_DENIED' },
+  { name: 'Admin creating /pushSubscriptions for a different email', expected: 'PERMISSION_DENIED' }
 ] as const;

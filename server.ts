@@ -1,9 +1,11 @@
 import express, { Request, Response, NextFunction } from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { db } from './src/server/db.ts';
+import { pushNotificationService, DEFAULT_ADMIN_NOTIFICATION_EMAIL } from './src/server/notifications.ts';
 
 dotenv.config();
 
@@ -17,7 +19,16 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Serve static public assets and uploaded files
-app.use('/assets', express.static(path.resolve(__dirname, 'public/assets')));
+app.use(
+  '/assets',
+  express.static(path.resolve(__dirname, 'public/assets'), {
+    setHeaders: (res, filePath) => {
+      if (filePath.includes('aistudio')) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      }
+    },
+  })
+);
 app.use('/src/assets/images', express.static(path.resolve(__dirname, 'public/assets/images')));
 app.use('/data/uploads', express.static(path.resolve(__dirname, 'data/uploads')));
 app.use(
@@ -25,6 +36,9 @@ app.use(
     setHeaders: (res, filePath) => {
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (filePath.endsWith('.png')) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       }
     },
   })
@@ -661,15 +675,133 @@ app.post('/api/admin/upload-image', requireAdmin, (req: Request, res: Response) 
   });
 
 // -------------------------------------------------------------
+// PUSH NOTIFICATIONS & EMAIL ALERTS API (elvoravision@gmail.com)
+// -------------------------------------------------------------
+app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    publicKey: pushNotificationService.getPublicKey(),
+    defaultEmail: DEFAULT_ADMIN_NOTIFICATION_EMAIL,
+  });
+});
+
+app.get('/api/push/status', requireAdmin, (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    ...pushNotificationService.getStatus(),
+  });
+});
+
+app.post('/api/push/subscribe', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const adminUser = (req as any).adminUser;
+    const { subscription, deviceLabel } = req.body;
+    if (!subscription || !subscription.endpoint) {
+      res.status(400).json({ error: 'Valid PushSubscription object is required.' });
+      return;
+    }
+    const saved = pushNotificationService.saveSubscription(
+      adminUser?.email || DEFAULT_ADMIN_NOTIFICATION_EMAIL,
+      subscription,
+      deviceLabel
+    );
+    res.json({ success: true, subscriptionId: saved.id });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to save push subscription.' });
+  }
+});
+
+app.post('/api/push/unsubscribe', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const { endpoint } = req.body;
+    if (!endpoint) {
+      res.status(400).json({ error: 'Subscription endpoint is required.' });
+      return;
+    }
+    const removed = pushNotificationService.removeSubscription(String(endpoint));
+    res.json({ success: true, removed });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to remove push subscription.' });
+  }
+});
+
+app.post('/api/push/test', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const targetEmail = String(req.body?.targetEmail || DEFAULT_ADMIN_NOTIFICATION_EMAIL).trim();
+    const pushResult = await pushNotificationService.sendPushToAdmins({
+      title: 'Elvora Vision Test Notification',
+      body: `Mobile push alerts are active for ${targetEmail}.`,
+      url: '/admin',
+      tag: `elvora-test-${Date.now()}`,
+      targetEmail,
+    });
+    const emailResult = await pushNotificationService.sendEmailAlert({
+      to: targetEmail,
+      title: 'Test Activity Alert',
+      body: `This is a live test notification for Elvora Vision admin (${targetEmail}).`,
+      type: 'system',
+    });
+    res.json({
+      success: true,
+      push: pushResult,
+      email: emailResult,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to dispatch test notification.' });
+  }
+});
+
+app.post('/api/notify-activity', async (req: Request, res: Response) => {
+  try {
+    const title = String(req.body?.title || 'Elvora Vision Activity').slice(0, 200);
+    const message = String(req.body?.message || 'New website activity recorded.').slice(0, 500);
+    const type = String(req.body?.type || 'system').slice(0, 40);
+    const referenceId = req.body?.referenceId ? String(req.body.referenceId).slice(0, 128) : undefined;
+    const targetEmail = String(req.body?.targetEmail || DEFAULT_ADMIN_NOTIFICATION_EMAIL).slice(0, 200);
+
+    const [pushResult, emailResult] = await Promise.all([
+      pushNotificationService.sendPushToAdmins({
+        title,
+        body: message,
+        url: '/admin',
+        tag: referenceId ? `elvora-${referenceId}` : `elvora-${Date.now()}`,
+        targetEmail,
+      }),
+      pushNotificationService.sendEmailAlert({
+        to: targetEmail,
+        title,
+        body: message,
+        type,
+        referenceId,
+      }),
+    ]);
+
+    res.json({
+      success: true,
+      push: pushResult,
+      email: emailResult,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Notification dispatch failed.' });
+  }
+});
+
+// -------------------------------------------------------------
 // VITE DEV SERVER / STATIC HANDLER
 // -------------------------------------------------------------
 async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
+  const httpServer = http.createServer(app);
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: { server: httpServer },
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -691,7 +823,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[Elvora Vision] Full-stack Server running at http://0.0.0.0:${PORT}`);
   });
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   WebsiteListing,
   CustomInquiry,
@@ -6,7 +6,11 @@ import {
   FAQItem,
   PublicSettings,
   TeamMember,
-  UserRole
+  UserRole,
+  OrderStatus,
+  NotificationSettings,
+  ActivityEvent,
+  PushSubscriptionRecord
 } from '../types';
 import {
   LayoutDashboard,
@@ -49,7 +53,12 @@ import {
   UserMinus,
   Crown,
   ShieldAlert,
-  Lock
+  Lock,
+  Bell,
+  BellRing,
+  Smartphone,
+  CheckCheck,
+  Send
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/ImageWithFallback';
 import { BrandLogo } from '../components/BrandLogo';
@@ -62,7 +71,18 @@ import {
   INITIAL_FAQS,
   INITIAL_CATEGORIES
 } from '../utils/storage';
-import { firestoreService, compressImageFileToDataUrl } from '../utils/firestoreService';
+import {
+  firestoreService,
+  compressImageFileToDataUrl,
+  DEFAULT_NOTIFICATION_SETTINGS,
+  resolveOrderStatus
+} from '../utils/firestoreService';
+import {
+  showBrowserNotification,
+  subscribeDeviceToWebPush,
+  getBackendPushStatus,
+  sendTestPushAndEmail
+} from '../utils/notifications';
 import { auth, isOwnerEmail } from '../firebase';
 
 interface AdminDashboardProps {
@@ -81,6 +101,7 @@ export type AdminTab =
   | 'custom-requests'
   | 'faqs'
   | 'team'
+  | 'notifications'
   | 'contact-settings';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -138,11 +159,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Search & Filter States
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('All');
+  const [updatingOrderNumber, setUpdatingOrderNumber] = useState<string | null>(null);
   const [inquirySearch, setInquirySearch] = useState('');
 
   // Password state
   const [newPassword, setNewPassword] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState(false);
+
+  // Push Notification & Email Alert States
+  const [activities, setActivities] = useState<ActivityEvent[]>([]);
+  const [notifSettings, setNotifSettings] = useState<NotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
+  const [pushStatus, setPushStatus] = useState<{
+    vapidConfigured: boolean;
+    subscriptionCount: number;
+    emailConfigured: boolean;
+    emailProvider: string;
+    defaultNotificationEmail: string;
+  } | null>(null);
+  const [permissionState, setPermissionState] = useState<NotificationPermission>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'default'
+  );
+  const [pushSubLoading, setPushSubLoading] = useState(false);
+  const [sendingTestNotif, setSendingTestNotif] = useState(false);
+  const [savingNotifSettings, setSavingNotifSettings] = useState(false);
+  const [subscribedDevices, setSubscribedDevices] = useState<PushSubscriptionRecord[]>([]);
+
+  const seenActivityIdsRef = useRef<Set<string>>(new Set());
+  const initialActivityLoadedRef = useRef(false);
+  const notifSettingsRef = useRef<NotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
 
   const fetchTeamMembers = async () => {
     try {
@@ -215,12 +259,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setCategories(cloudCats.length > 0 ? cloudCats : await storageService.getCategories());
 
       if (activeRole === 'owner' && auth.currentUser) {
-        const [cloudInquiries, cloudOrders] = await Promise.all([
+        const [cloudInquiries, cloudOrders, cloudNotifSettings, cloudDevices, backendStatus] = await Promise.all([
           firestoreService.getInquiries(),
-          firestoreService.getOrders()
+          firestoreService.getOrders(),
+          firestoreService.getNotificationSettings(),
+          firestoreService.getPushSubscriptionRecords(),
+          getBackendPushStatus(activeEmail, token)
         ]);
         setInquiries(cloudInquiries);
         setOrders(cloudOrders);
+        setNotifSettings(cloudNotifSettings);
+        notifSettingsRef.current = cloudNotifSettings;
+        setSubscribedDevices(cloudDevices);
+        if (backendStatus) setPushStatus(backendStatus);
       }
     } catch (err: any) {
       console.error('Error loading admin records:', err);
@@ -232,6 +283,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     fetchAdminData();
   }, [token]);
+
+  useEffect(() => {
+    notifSettingsRef.current = notifSettings;
+  }, [notifSettings]);
+
+  // Real-time Firestore Activity Listener -> triggers Mobile Notification Bar alerts for new events
+  useEffect(() => {
+    if (userRole !== 'owner' || !auth.currentUser) return;
+
+    const unsubscribe = firestoreService.subscribeActivityLogs((events) => {
+      setActivities(events);
+
+      if (!initialActivityLoadedRef.current) {
+        events.forEach((ev) => seenActivityIdsRef.current.add(ev.id));
+        initialActivityLoadedRef.current = true;
+        return;
+      }
+
+      const freshUnread = events.filter((ev) => !ev.read && !seenActivityIdsRef.current.has(ev.id));
+      events.forEach((ev) => seenActivityIdsRef.current.add(ev.id));
+
+      const cfg = notifSettingsRef.current;
+      if (!cfg.pushEnabled || freshUnread.length === 0) return;
+
+      freshUnread.forEach((ev) => {
+        const typeAllowed =
+          (ev.type === 'order' && cfg.notifyOnOrders) ||
+          (ev.type === 'inquiry' && cfg.notifyOnInquiries) ||
+          ((ev.type === 'listing' || ev.type === 'category' || ev.type === 'faq') && cfg.notifyOnListings) ||
+          ev.type === 'system';
+
+        if (typeAllowed) {
+          showBrowserNotification({
+            title: `Elvora Vision • ${ev.title}`,
+            body: ev.message,
+            tag: ev.id,
+            url: '/admin'
+          });
+        }
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [userRole, userEmail]);
+
+  // Real-time Firestore Orders Listener -> syncs Order Tracking dashboard live across devices
+  useEffect(() => {
+    if (userRole !== 'owner' || !auth.currentUser) return;
+
+    const unsubscribeOrders = firestoreService.subscribeOrders(
+      (liveOrders) => {
+        setOrders(liveOrders);
+      },
+      (err) => {
+        console.warn('Real-time orders listener note:', err);
+      }
+    );
+
+    return () => {
+      unsubscribeOrders();
+    };
+  }, [userRole, userEmail]);
 
   const showNotification = (msg: string) => {
     setStatusMessage(msg);
@@ -252,7 +367,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Filtered orders
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (orderStatusFilter !== 'All' && o.paymentStatus !== orderStatusFilter) return false;
+      const currentStatus = resolveOrderStatus(o);
+      if (orderStatusFilter !== 'All') {
+        const matchesWorkflow = currentStatus === orderStatusFilter;
+        const matchesPayment = o.paymentStatus === orderStatusFilter;
+        if (!matchesWorkflow && !matchesPayment) return false;
+      }
       if (orderSearch.trim()) {
         const q = orderSearch.toLowerCase();
         const matchNum = o.orderNumber.toLowerCase().includes(q);
@@ -412,7 +532,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleDeleteListing = async (id: string) => {
     if (userRole === 'member') {
-      showNotification('Permission Denied: Team members have add-only access. Only Owner (smartdeveloper125@gmail.com) can delete listings.');
+      showNotification('Permission Denied: Team members have add-only access. Only Owners (elvoravision@gmail.com / smartdeveloper125@gmail.com) can delete listings.');
       return;
     }
     if (!window.confirm('Are you sure you want to delete this website listing? This action cannot be undone.')) {
@@ -517,21 +637,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleUpdateOrder = async (
     orderNumber: string,
     updates: {
+      orderStatus?: OrderStatus;
       paymentStatus?: PurchaseOrder['paymentStatus'];
       deliveryStatus?: PurchaseOrder['deliveryStatus'];
       downloadLink?: string;
       deliveryPackageNotes?: string;
     }
   ) => {
+    setUpdatingOrderNumber(orderNumber);
     try {
       await firestoreService.updateOrder(orderNumber, updates);
+      const updatedAt = new Date().toISOString();
       setOrders((prev) =>
-        prev.map((o) => (o.orderNumber === orderNumber ? { ...o, ...updates } : o))
+        prev.map((o) => (o.orderNumber === orderNumber ? { ...o, ...updates, updatedAt } : o))
       );
-      showNotification(`Order ${orderNumber} updated in cloud database.`);
+      showNotification(`Order ${orderNumber} updated in real time.`);
     } catch (err: any) {
       showNotification('Update order error: ' + (err.message || 'Error'));
+    } finally {
+      setUpdatingOrderNumber(null);
     }
+  };
+
+  const handleOrderStatusChange = async (orderNumber: string, nextStatus: OrderStatus) => {
+    const mappedUpdates: {
+      orderStatus: OrderStatus;
+      deliveryStatus: PurchaseOrder['deliveryStatus'];
+      paymentStatus?: PurchaseOrder['paymentStatus'];
+    } = {
+      orderStatus: nextStatus,
+      deliveryStatus:
+        nextStatus === 'Completed'
+          ? 'Delivered'
+          : nextStatus === 'Cancelled'
+          ? 'On Hold'
+          : 'Preparing Package'
+    };
+    if (nextStatus === 'Cancelled') {
+      mappedUpdates.paymentStatus = 'Rejected';
+    }
+    await handleUpdateOrder(orderNumber, mappedUpdates);
   };
 
   // -------------------------------------------------------------
@@ -691,11 +836,114 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  // -------------------------------------------------------------
+  // PUSH NOTIFICATIONS & EMAIL ALERT HANDLERS
+  // -------------------------------------------------------------
+  const handleEnableMobilePush = async () => {
+    setPushSubLoading(true);
+    try {
+      const result = await subscribeDeviceToWebPush(userEmail, token);
+      setPermissionState(result.permission);
+      const [devices, status] = await Promise.all([
+        firestoreService.getPushSubscriptionRecords(),
+        getBackendPushStatus(userEmail, token)
+      ]);
+      setSubscribedDevices(devices);
+      if (status) setPushStatus(status);
+
+      await showBrowserNotification({
+        title: 'Elvora Vision Mobile Alerts Enabled',
+        body: `Activity alerts are active for ${notifSettings.notificationEmail || 'elvoravision@gmail.com'}.`,
+        tag: `elvora-enabled-${Date.now()}`,
+        url: '/admin'
+      });
+      showNotification('Mobile notification bar alerts enabled on this device!');
+    } catch (err: any) {
+      if (typeof Notification !== 'undefined') {
+        setPermissionState(Notification.permission);
+      }
+      showNotification(err.message || 'Could not enable push notifications.');
+    } finally {
+      setPushSubLoading(false);
+    }
+  };
+
+  const handleSaveNotificationSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingNotifSettings(true);
+    try {
+      const saved = await firestoreService.saveNotificationSettings(notifSettings);
+      setNotifSettings(saved);
+      notifSettingsRef.current = saved;
+      showNotification(`Alert preferences saved for ${saved.notificationEmail}.`);
+    } catch (err: any) {
+      showNotification('Failed to save notification settings: ' + (err.message || 'Error'));
+    } finally {
+      setSavingNotifSettings(false);
+    }
+  };
+
+  const handleSendTestAlert = async () => {
+    setSendingTestNotif(true);
+    try {
+      const target = notifSettings.notificationEmail || 'elvoravision@gmail.com';
+      const result = await sendTestPushAndEmail(userEmail, target, token);
+      if (result?.email?.sent) {
+        showNotification(`Test push notification & email dispatched to ${target}!`);
+      } else {
+        showNotification('Test mobile bar notification sent! (Email delivery requires SMTP/Resend env keys)');
+      }
+    } catch (err: any) {
+      showNotification('Test alert error: ' + (err.message || 'Error'));
+    } finally {
+      setSendingTestNotif(false);
+    }
+  };
+
+  const handleMarkActivityRead = async (id: string) => {
+    try {
+      await firestoreService.markActivityRead(id);
+    } catch (err: any) {
+      showNotification('Error updating activity: ' + (err.message || 'Error'));
+    }
+  };
+
+  const handleMarkAllActivitiesRead = async () => {
+    const unreadIds = activities.filter((a) => !a.read).map((a) => a.id);
+    if (unreadIds.length === 0) return;
+    try {
+      await firestoreService.markAllActivitiesRead(unreadIds);
+      showNotification('All activity alerts marked as read.');
+    } catch (err: any) {
+      showNotification('Error marking all read: ' + (err.message || 'Error'));
+    }
+  };
+
+  const handleDeleteActivity = async (id: string) => {
+    try {
+      await firestoreService.deleteActivityLog(id);
+      showNotification('Activity log removed.');
+    } catch (err: any) {
+      showNotification('Error removing activity: ' + (err.message || 'Error'));
+    }
+  };
+
+  const handleRemoveDeviceRecord = async (id: string) => {
+    try {
+      await firestoreService.deletePushSubscriptionRecord(id);
+      setSubscribedDevices((prev) => prev.filter((d) => d.id !== id));
+      showNotification('Device subscription record removed.');
+    } catch (err: any) {
+      showNotification('Error removing device: ' + (err.message || 'Error'));
+    }
+  };
+
   // Summary Metrics
   const totalPublishedWebsites = listings.filter((l) => l.published).length;
   const pendingInquiriesCount = inquiries.filter((i) => i.status === 'New').length;
   const totalOrdersCount = orders.length;
   const pendingPaymentVerifications = orders.filter((o) => o.paymentStatus === 'Pending Verification').length;
+  const unreadActivitiesCount = activities.filter((a) => !a.read).length;
 
   return (
     <div className="min-h-screen bg-[#07080d] text-slate-100 flex flex-col font-sans">
@@ -732,6 +980,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span className="hidden sm:inline-flex text-xs text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded border border-emerald-800 animate-in fade-in">
               {statusMessage}
             </span>
+          )}
+
+          {userRole === 'owner' && (
+            <button
+              onClick={() => setActiveTab('notifications')}
+              title="Push Notifications & Activity Alerts"
+              className={`relative p-2 rounded-lg border transition-colors cursor-pointer ${
+                activeTab === 'notifications'
+                  ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
+                  : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Bell className="w-4 h-4" />
+              {unreadActivitiesCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                  {unreadActivitiesCount > 99 ? '99+' : unreadActivitiesCount}
+                </span>
+              )}
+            </button>
           )}
 
           <button
@@ -812,13 +1079,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <div className="flex items-center gap-2.5">
               <ShoppingBag className="w-4 h-4" />
-              <span>Manage Orders</span>
+              <span>Order Tracking</span>
             </div>
-            {pendingPaymentVerifications > 0 && (
-              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-mono font-bold">
-                {pendingPaymentVerifications}
+            <div className="flex items-center gap-1.5">
+              {pendingPaymentVerifications > 0 && (
+                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-mono font-bold">
+                  {pendingPaymentVerifications}
+                </span>
+              )}
+              <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded font-mono">
+                {orders.length}
               </span>
-            )}
+            </div>
           </button>
 
           <button
@@ -879,6 +1151,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
               {teamMembers.length}
             </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('notifications')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'notifications' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <BellRing className="w-4 h-4 text-amber-400" />
+              <span>Push &amp; Email Alerts</span>
+            </div>
+            {unreadActivitiesCount > 0 && (
+              <span className="text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded-full font-mono font-bold">
+                {unreadActivitiesCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -1246,24 +1535,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
-              {/* 4. MANAGE ORDERS */}
+              {/* 4. REAL-TIME ORDER TRACKING DASHBOARD */}
               {activeTab === 'orders' && (
                 <div className="space-y-6 animate-in fade-in duration-200">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-bold tracking-tight text-white">Manage Orders</h1>
-                      <p className="text-xs text-slate-400">
-                        Verify client bank/gateway payments, deliver source code download packages, and manage fulfillment.
+                      <div className="flex items-center gap-2.5">
+                        <h1 className="text-2xl font-bold tracking-tight text-white">Order Tracking</h1>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span>Live Firestore Sync</span>
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Real-time order history from Firestore. Update any order status below and both Admin &amp; Customer views sync instantly.
                       </p>
                     </div>
 
                     {/* Filter toolbar */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <div className="relative">
                         <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
-                          placeholder="Search orders..."
+                          placeholder="Search order #, name, email..."
                           value={orderSearch}
                           onChange={(e) => setOrderSearch(e.target.value)}
                           className="pl-8 pr-3 py-1.5 bg-[#121626] border border-white/10 rounded-lg text-xs text-white"
@@ -1274,11 +1569,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onChange={(e) => setOrderStatusFilter(e.target.value)}
                         className="px-2.5 py-1.5 bg-[#121626] border border-white/10 rounded-lg text-xs text-white cursor-pointer"
                       >
-                        <option value="All">All Statuses</option>
-                        <option value="Pending Verification">Pending Verification</option>
-                        <option value="Verified & Paid">Verified & Paid</option>
-                        <option value="Rejected">Rejected</option>
+                        <option value="All">All Orders ({orders.length})</option>
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
+                        <option value="Pending Verification">Payment: Pending Verification</option>
+                        <option value="Verified & Paid">Payment: Verified &amp; Paid</option>
+                        <option value="Rejected">Payment: Rejected</option>
                       </select>
+                    </div>
+                  </div>
+
+                  {/* Order Tracking Summary Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-4 rounded-2xl border border-white/10 bg-[#0d101e]">
+                      <span className="text-[11px] text-slate-400 block">Total Orders</span>
+                      <span className="text-xl font-extrabold text-white font-mono">{orders.length}</span>
+                    </div>
+                    <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-950/15">
+                      <span className="text-[11px] text-amber-300 block">Pending</span>
+                      <span className="text-xl font-extrabold text-amber-300 font-mono">
+                        {orders.filter((o) => resolveOrderStatus(o) === 'Pending').length}
+                      </span>
+                    </div>
+                    <div className="p-4 rounded-2xl border border-blue-500/20 bg-blue-950/15">
+                      <span className="text-[11px] text-blue-300 block">In Progress</span>
+                      <span className="text-xl font-extrabold text-blue-300 font-mono">
+                        {orders.filter((o) => resolveOrderStatus(o) === 'In Progress').length}
+                      </span>
+                    </div>
+                    <div className="p-4 rounded-2xl border border-emerald-500/20 bg-emerald-950/15">
+                      <span className="text-[11px] text-emerald-300 block">Completed</span>
+                      <span className="text-xl font-extrabold text-emerald-300 font-mono">
+                        {orders.filter((o) => resolveOrderStatus(o) === 'Completed').length}
+                      </span>
                     </div>
                   </div>
 
@@ -1288,130 +1613,180 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {filteredOrders.map((ord) => (
-                        <div
-                          key={ord.orderNumber}
-                          className="p-5 rounded-2xl border border-white/10 bg-[#0d101e] space-y-4 text-xs shadow-lg"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-3">
-                            <div className="flex items-center gap-3">
-                              <span className="font-mono text-emerald-400 font-bold text-sm">
-                                {ord.orderNumber}
-                              </span>
-                              <span className="text-slate-400">·</span>
-                              <span className="font-semibold text-white">{ord.websiteTitle}</span>
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                              <span className="font-bold text-white font-mono text-sm">
-                                ${ord.amount} {ord.currency}
-                              </span>
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                ord.paymentStatus === 'Verified & Paid'
-                                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800'
-                                  : ord.paymentStatus === 'Rejected'
-                                  ? 'bg-rose-950/80 text-rose-300 border border-rose-800'
-                                  : 'bg-amber-950/80 text-amber-300 border border-amber-800'
-                              }`}>
-                                {ord.paymentStatus}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-slate-300">
-                            <div>
-                              <span className="text-[10px] text-slate-500 block uppercase">Client Name</span>
-                              <span className="font-medium text-white">{ord.customerName}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block uppercase">Email</span>
-                              <span className="font-medium text-white">{ord.customerEmail}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block uppercase">Payment Method</span>
-                              <span className="font-medium text-blue-400">{ord.preferredPaymentMethod}</span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block uppercase">Country & License</span>
-                              <span className="text-slate-200">{ord.customerCountry} · {ord.licenseType}</span>
-                            </div>
-                          </div>
-
-                          {/* Verification & Delivery Controls */}
-                          <div className="p-4 rounded-xl bg-[#121526] border border-white/10 space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {filteredOrders.map((ord) => {
+                        const liveOrderStatus = resolveOrderStatus(ord);
+                        const isUpdatingThis = updatingOrderNumber === ord.orderNumber;
+                        return (
+                          <div
+                            key={ord.orderNumber}
+                            className="p-5 rounded-2xl border border-white/10 bg-[#0d101e] space-y-4 text-xs shadow-lg"
+                          >
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/5 pb-3">
                               <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-slate-300">
-                                  Payment Verification Status
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                  <span className="font-mono text-emerald-400 font-bold text-sm">
+                                    {ord.orderNumber}
+                                  </span>
+                                  <span className="text-slate-500">·</span>
+                                  <span className="font-semibold text-white text-sm">{ord.websiteTitle}</span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                      liveOrderStatus === 'Completed'
+                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                        : liveOrderStatus === 'In Progress'
+                                        ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                                        : liveOrderStatus === 'Cancelled'
+                                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                    }`}
+                                  >
+                                    {liveOrderStatus}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 font-mono">
+                                  Placed: {new Date(ord.createdAt).toLocaleString()}
+                                  {ord.updatedAt ? ` · Updated: ${new Date(ord.updatedAt).toLocaleString()}` : ''}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="font-bold text-white font-mono text-sm">
+                                  {ord.currency === 'PKR' ? '₨' : '$'}
+                                  {Number(ord.amount || 0).toLocaleString()} {ord.currency}
+                                </span>
+
+                                {/* Real-Time Order Status Dropdown */}
+                                <div className="flex items-center gap-2">
+                                  <label
+                                    htmlFor={`status-${ord.orderNumber}`}
+                                    className="text-[11px] font-semibold text-slate-400"
+                                  >
+                                    Order Status:
+                                  </label>
+                                  <div className="relative">
+                                    <select
+                                      id={`status-${ord.orderNumber}`}
+                                      value={liveOrderStatus}
+                                      disabled={isUpdatingThis}
+                                      onChange={(e) =>
+                                        handleOrderStatusChange(ord.orderNumber, e.target.value as OrderStatus)
+                                      }
+                                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none ${
+                                        liveOrderStatus === 'Completed'
+                                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50'
+                                          : liveOrderStatus === 'In Progress'
+                                          ? 'bg-blue-950/80 text-blue-300 border-blue-500/50'
+                                          : liveOrderStatus === 'Cancelled'
+                                          ? 'bg-rose-950/80 text-rose-300 border-rose-500/50'
+                                          : 'bg-amber-950/80 text-amber-300 border-amber-500/50'
+                                      }`}
+                                    >
+                                      <option value="Pending">Pending</option>
+                                      <option value="In Progress">In Progress</option>
+                                      <option value="Completed">Completed</option>
+                                      <option value="Cancelled">Cancelled</option>
+                                    </select>
+                                  </div>
+                                  {isUpdatingThis && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-slate-300">
+                              <div>
+                                <span className="text-[10px] text-slate-500 block uppercase">Client Name</span>
+                                <span className="font-medium text-white">{ord.customerName}</span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] text-slate-500 block uppercase">Email</span>
+                                <span className="font-medium text-white break-all">{ord.customerEmail}</span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] text-slate-500 block uppercase">Payment Method</span>
+                                <span className="font-medium text-blue-400">{ord.preferredPaymentMethod}</span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] text-slate-500 block uppercase">Country &amp; License</span>
+                                <span className="text-slate-200">{ord.customerCountry} · {ord.licenseType}</span>
+                              </div>
+                            </div>
+
+                            {/* Verification & Delivery Controls */}
+                            <div className="p-4 rounded-xl bg-[#121526] border border-white/10 space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-semibold text-slate-300">
+                                    Payment Verification Status
+                                  </label>
+                                  <select
+                                    value={ord.paymentStatus}
+                                    onChange={(e) =>
+                                      handleUpdateOrder(ord.orderNumber, {
+                                        paymentStatus: e.target.value as any
+                                      })
+                                    }
+                                    className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
+                                  >
+                                    <option value="Pending Verification">Pending Verification</option>
+                                    <option value="Verified & Paid">Verified &amp; Paid (Unlocks Delivery)</option>
+                                    <option value="Rejected">Rejected</option>
+                                  </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label className="text-[11px] font-semibold text-slate-300">
+                                    Delivery Status
+                                  </label>
+                                  <select
+                                    value={ord.deliveryStatus}
+                                    onChange={(e) =>
+                                      handleUpdateOrder(ord.orderNumber, {
+                                        deliveryStatus: e.target.value as any
+                                      })
+                                    }
+                                    className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
+                                  >
+                                    <option value="Preparing Package">Preparing Package</option>
+                                    <option value="Delivered">Delivered</option>
+                                    <option value="On Hold">On Hold</option>
+                                  </select>
+                                </div>
+                              </div>
+
+                              {/* Source code download link */}
+                              <div className="space-y-1 pt-1">
+                                <label className="text-[11px] font-semibold text-emerald-400">
+                                  Authorized Source Code Download Link (Unlocked for Buyer When Verified)
                                 </label>
-                                <select
-                                  value={ord.paymentStatus}
-                                  onChange={(e) =>
-                                    handleUpdateOrder(ord.orderNumber, {
-                                      paymentStatus: e.target.value as any
-                                    })
+                                <input
+                                  type="url"
+                                  defaultValue={ord.downloadLink || ''}
+                                  placeholder="https://drive.google.com/... or https://github.com/..."
+                                  onBlur={(e) =>
+                                    handleUpdateOrder(ord.orderNumber, { downloadLink: e.target.value })
                                   }
-                                  className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
-                                >
-                                  <option value="Pending Verification">Pending Verification</option>
-                                  <option value="Verified & Paid">Verified & Paid (Unlocks Delivery)</option>
-                                  <option value="Rejected">Rejected</option>
-                                </select>
+                                  className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white font-mono"
+                                />
                               </div>
 
                               <div className="space-y-1">
                                 <label className="text-[11px] font-semibold text-slate-300">
-                                  Delivery Status
+                                  Delivery Package Notes &amp; Instructions
                                 </label>
-                                <select
-                                  value={ord.deliveryStatus}
-                                  onChange={(e) =>
-                                    handleUpdateOrder(ord.orderNumber, {
-                                      deliveryStatus: e.target.value as any
-                                    })
+                                <textarea
+                                  rows={2}
+                                  defaultValue={ord.deliveryPackageNotes || ''}
+                                  placeholder="Include ZIP extraction password, environment file notes, or GitHub repo invite..."
+                                  onBlur={(e) =>
+                                    handleUpdateOrder(ord.orderNumber, { deliveryPackageNotes: e.target.value })
                                   }
-                                  className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
-                                >
-                                  <option value="Preparing Package">Preparing Package</option>
-                                  <option value="Delivered">Delivered</option>
-                                  <option value="On Hold">On Hold</option>
-                                </select>
+                                  className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white"
+                                />
                               </div>
                             </div>
-
-                            {/* Source code download link */}
-                            <div className="space-y-1 pt-1">
-                              <label className="text-[11px] font-semibold text-emerald-400">
-                                Authorized Source Code Download Link (Unlocked for Buyer When Verified)
-                              </label>
-                              <input
-                                type="url"
-                                defaultValue={ord.downloadLink || ''}
-                                placeholder="https://drive.google.com/... or https://smartdeveloper.io/packages/..."
-                                onBlur={(e) =>
-                                  handleUpdateOrder(ord.orderNumber, { downloadLink: e.target.value })
-                                }
-                                className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white font-mono"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-300">
-                                Delivery Package Notes & Instructions
-                              </label>
-                              <textarea
-                                rows={2}
-                                defaultValue={ord.deliveryPackageNotes || ''}
-                                placeholder="Include ZIP extraction password, environment file notes, or GitHub repo invite..."
-                                onBlur={(e) =>
-                                  handleUpdateOrder(ord.orderNumber, { deliveryPackageNotes: e.target.value })
-                                }
-                                className="w-full px-3 py-2 bg-[#171b2e] border border-white/10 rounded-lg text-xs text-white"
-                              />
-                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -2164,7 +2539,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="p-5 rounded-2xl border border-blue-800/40 bg-blue-950/20 text-xs text-blue-200 flex items-center gap-3">
                       <Lock className="w-5 h-5 text-blue-400 shrink-0" />
                       <span>
-                        You are logged in with Team Member permissions. Only the Primary Owner (smartdeveloper125@gmail.com) can add or remove team members.
+                        You are logged in with Team Member permissions. Only the Primary Owners (elvoravision@gmail.com / smartdeveloper125@gmail.com) can add or remove team members.
                       </span>
                     </div>
                   )}
@@ -2252,7 +2627,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <thead>
                           <tr className="border-b border-white/10 text-slate-400 font-mono">
                             <th className="py-2.5 px-3">Permission / Action</th>
-                            <th className="py-2.5 px-3 text-amber-300">👑 Owner (smartdeveloper125)</th>
+                            <th className="py-2.5 px-3 text-amber-300">👑 Owners (elvoravision / smartdeveloper125)</th>
                             <th className="py-2.5 px-3 text-blue-300">👥 Team Members</th>
                           </tr>
                         </thead>
@@ -2296,6 +2671,386 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </table>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* 10. PUSH NOTIFICATIONS & EMAIL ALERTS */}
+              {activeTab === 'notifications' && (
+                <div className="space-y-6 animate-in fade-in duration-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+                        <BellRing className="w-6 h-6 text-amber-400" />
+                        <span>Push &amp; Email Activity Alerts</span>
+                      </h1>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Receive real-time mobile notification bar alerts and email updates at{' '}
+                        <span className="text-blue-300 font-mono font-semibold">
+                          {notifSettings.notificationEmail || 'elvoravision@gmail.com'}
+                        </span>{' '}
+                        whenever a new order, customer inquiry, or website activity occurs.
+                      </p>
+                    </div>
+                    {userRole === 'owner' && (
+                      <button
+                        type="button"
+                        onClick={handleSendTestAlert}
+                        disabled={sendingTestNotif}
+                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer shrink-0"
+                      >
+                        {sendingTestNotif ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span>Send Test Notification</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {userRole !== 'owner' ? (
+                    <div className="p-6 rounded-2xl border border-amber-500/30 bg-amber-950/20 text-xs text-amber-200 flex items-center gap-3">
+                      <Lock className="w-5 h-5 text-amber-400 shrink-0" />
+                      <span>
+                        Push &amp; Email notification controls are restricted to Owner accounts (such as{' '}
+                        <strong>elvoravision@gmail.com</strong>).
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Card 1: Mobile Notification Bar Push Setup */}
+                        <div className="p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-5 shadow-xl">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                                <Smartphone className="w-5 h-5" />
+                              </div>
+                              <div>
+                                <h2 className="text-sm font-bold text-white">Mobile Notification Bar (PWA Push)</h2>
+                                <p className="text-[11px] text-slate-400">
+                                  Shows instant alerts in your Android / desktop notification shade.
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                permissionState === 'granted'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                  : permissionState === 'denied'
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              }`}
+                            >
+                              {permissionState === 'granted'
+                                ? 'Permission Granted'
+                                : permissionState === 'denied'
+                                ? 'Blocked in Browser'
+                                : 'Not Enabled Yet'}
+                            </span>
+                          </div>
+
+                          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-slate-300 space-y-1.5">
+                            <p className="font-semibold text-white">Android Phone Setup:</p>
+                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                              Install the Elvora Vision PWA in Chrome, sign in with{' '}
+                              <span className="font-mono text-blue-300">elvoravision@gmail.com</span>, and tap the button
+                              below to register this phone&apos;s notification bar.
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2.5">
+                            <button
+                              type="button"
+                              onClick={handleEnableMobilePush}
+                              disabled={pushSubLoading}
+                              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
+                            >
+                              {pushSubLoading ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <BellRing className="w-4 h-4" />
+                              )}
+                              <span>
+                                {permissionState === 'granted'
+                                  ? 'Re-Sync This Device Push'
+                                  : 'Enable Mobile Push Notifications'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {/* Registered Devices */}
+                          <div className="pt-3 border-t border-white/5 space-y-2.5">
+                            <div className="flex items-center justify-between text-[11px] text-slate-400">
+                              <span className="font-semibold uppercase tracking-wider">
+                                Registered Devices ({subscribedDevices.length})
+                              </span>
+                              {pushStatus && (
+                                <span className="font-mono text-emerald-400">
+                                  Server VAPID: {pushStatus.vapidConfigured ? 'Ready' : 'Offline'}
+                                </span>
+                              )}
+                            </div>
+                            {subscribedDevices.length === 0 ? (
+                              <p className="text-[11px] text-slate-500 italic">
+                                No devices registered yet. Click &quot;Enable Mobile Push Notifications&quot; on your phone.
+                              </p>
+                            ) : (
+                              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                                {subscribedDevices.map((dev) => (
+                                  <div
+                                    key={dev.id}
+                                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#121626] border border-white/5 text-[11px]"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-semibold text-white truncate">
+                                        {dev.deviceLabel || 'Registered Device'}
+                                      </p>
+                                      <p className="text-slate-400 font-mono truncate">{dev.email}</p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveDeviceRecord(dev.id)}
+                                      className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-rose-950/40 cursor-pointer shrink-0"
+                                      title="Remove device record"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Card 2: Admin Email & Event Trigger Preferences */}
+                        <form
+                          onSubmit={handleSaveNotificationSettings}
+                          className="p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-4 shadow-xl"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                              <Mail className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h2 className="text-sm font-bold text-white">Admin Email &amp; Trigger Preferences</h2>
+                              <p className="text-[11px] text-slate-400">
+                                Configure target email address and which website activities alert you.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-semibold text-slate-200">
+                              Admin Alert Email Address
+                            </label>
+                            <input
+                              type="email"
+                              required
+                              value={notifSettings.notificationEmail}
+                              onChange={(e) =>
+                                setNotifSettings({ ...notifSettings, notificationEmail: e.target.value })
+                              }
+                              placeholder="elvoravision@gmail.com"
+                              className="w-full px-3.5 py-2.5 bg-[#141829] border border-white/15 rounded-xl text-xs text-white font-mono placeholder-slate-500 focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121626] border border-white/5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={notifSettings.pushEnabled}
+                                onChange={(e) =>
+                                  setNotifSettings({ ...notifSettings, pushEnabled: e.target.checked })
+                                }
+                                className="rounded border-white/20 bg-slate-900 text-blue-600"
+                              />
+                              <span className="text-slate-200 font-medium">Mobile Bar Push</span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121626] border border-white/5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={notifSettings.emailAlertsEnabled}
+                                onChange={(e) =>
+                                  setNotifSettings({ ...notifSettings, emailAlertsEnabled: e.target.checked })
+                                }
+                                className="rounded border-white/20 bg-slate-900 text-blue-600"
+                              />
+                              <span className="text-slate-200 font-medium">Server Email Alerts</span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121626] border border-white/5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={notifSettings.notifyOnOrders}
+                                onChange={(e) =>
+                                  setNotifSettings({ ...notifSettings, notifyOnOrders: e.target.checked })
+                                }
+                                className="rounded border-white/20 bg-slate-900 text-blue-600"
+                              />
+                              <span className="text-slate-200 font-medium">New Purchase Orders</span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121626] border border-white/5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={notifSettings.notifyOnInquiries}
+                                onChange={(e) =>
+                                  setNotifSettings({ ...notifSettings, notifyOnInquiries: e.target.checked })
+                                }
+                                className="rounded border-white/20 bg-slate-900 text-blue-600"
+                              />
+                              <span className="text-slate-200 font-medium">Contact &amp; Custom Requests</span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#121626] border border-white/5 cursor-pointer sm:col-span-2">
+                              <input
+                                type="checkbox"
+                                checked={notifSettings.notifyOnListings}
+                                onChange={(e) =>
+                                  setNotifSettings({ ...notifSettings, notifyOnListings: e.target.checked })
+                                }
+                                className="rounded border-white/20 bg-slate-900 text-blue-600"
+                              />
+                              <span className="text-slate-200 font-medium">Website Catalog Updates &amp; New Listings</span>
+                            </label>
+                          </div>
+
+                          {/* Honest Email Delivery Status Box */}
+                          <div
+                            className={`p-3 rounded-xl border text-[11px] leading-relaxed ${
+                              pushStatus?.emailConfigured
+                                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
+                                : 'bg-amber-950/20 border-amber-500/30 text-amber-200'
+                            }`}
+                          >
+                            {pushStatus?.emailConfigured ? (
+                              <span>
+                                <strong>Email Delivery Ready ({pushStatus.emailProvider}):</strong> Server will dispatch
+                                automatic emails to <strong>{notifSettings.notificationEmail}</strong> on activity.
+                              </span>
+                            ) : (
+                              <span>
+                                <strong>Email Credentials Not Set on Server:</strong> Mobile bar push notifications work
+                                immediately. To also send emails directly into your Gmail inbox, set{' '}
+                                <code className="px-1 py-0.5 rounded bg-black/40">SMTP_USER</code> &amp; Gmail App
+                                Password <code className="px-1 py-0.5 rounded bg-black/40">SMTP_PASS</code> (or{' '}
+                                <code className="px-1 py-0.5 rounded bg-black/40">RESEND_API_KEY</code>) in environment
+                                secrets.
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={savingNotifSettings}
+                            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                          >
+                            {savingNotifSettings ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Save className="w-4 h-4" />
+                            )}
+                            <span>Save Alert Preferences</span>
+                          </button>
+                        </form>
+                      </div>
+
+                      {/* Card 3: Live Activity Feed */}
+                      <div className="p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-4 shadow-xl">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-3">
+                          <div className="flex items-center gap-2">
+                            <Bell className="w-4 h-4 text-blue-400" />
+                            <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                              Live Website Activity Log ({activities.length})
+                            </h3>
+                            {unreadActivitiesCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                {unreadActivitiesCount} Unread
+                              </span>
+                            )}
+                          </div>
+                          {unreadActivitiesCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkAllActivitiesRead}
+                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                            >
+                              <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Mark All Read</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {activities.length === 0 ? (
+                          <div className="p-10 text-center rounded-xl border border-dashed border-white/10 bg-black/20 space-y-2">
+                            <Bell className="w-8 h-8 text-slate-600 mx-auto" />
+                            <p className="text-xs text-slate-400">No activity alerts logged yet.</p>
+                            <p className="text-[11px] text-slate-500">
+                              Orders, inquiries, and catalog updates will appear here in real time and alert your
+                              notification bar.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
+                            {activities.map((ev) => (
+                              <div
+                                key={ev.id}
+                                className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                  ev.read
+                                    ? 'bg-[#121626]/70 border-white/5'
+                                    : 'bg-blue-950/25 border-blue-500/35'
+                                }`}
+                              >
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {!ev.read && (
+                                      <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+                                    )}
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-white/10 text-slate-200">
+                                      {ev.type}
+                                    </span>
+                                    <span className="font-bold text-white text-xs">{ev.title}</span>
+                                    <span className="text-[10px] text-slate-500 font-mono">
+                                      {new Date(ev.createdAt).toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-300 leading-relaxed">{ev.message}</p>
+                                  <p className="text-[10px] text-slate-500 font-mono">
+                                    Target: {ev.targetEmail}
+                                    {ev.referenceId ? ` • Ref: ${ev.referenceId}` : ''}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {!ev.read && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMarkActivityRead(ev.id)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Mark Read</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteActivity(ev.id)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 border border-white/5 cursor-pointer"
+                                    title="Delete activity"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </>

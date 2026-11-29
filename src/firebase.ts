@@ -10,7 +10,8 @@ export const googleProvider = new GoogleAuthProvider();
 
 export const OWNER_EMAILS = [
   'smartdeveloper125@gmail.com',
-  'umairkamboh953@gmail.com'
+  'umairkamboh953@gmail.com',
+  'elvoravision@gmail.com'
 ];
 
 export function isOwnerEmail(email?: string | null): boolean {

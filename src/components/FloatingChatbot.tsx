@@ -30,7 +30,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const robotAvatarUrl = '/assets/images/cute-robot.jpg';
+  const robotAvatarUrl = '/assets/aistudio/image_e01e36e6.png';
   const whatsappNumber = (settings.whatsappNumber || '+923098569707').replace(/[^0-9]/g, '');
 
   useEffect(() => {
@@ -239,14 +239,14 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
           {/* Subtle breathing ambient aura */}
           <span className="absolute -inset-1 rounded-full bg-cyan-500/35 blur-sm animate-pulse group-hover:bg-cyan-500/55 transition-all pointer-events-none"></span>
 
-          {/* Cute Robot Avatar Image */}
+          {/* Circular Floating Cute Robot Button */}
           <img
             src={robotAvatarUrl}
-            alt="AI Robot Assistant"
-            className="w-full h-full rounded-full object-cover relative z-10 select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
+            alt="Elvora Vision AI Assistant"
+            className="w-full h-full rounded-full object-cover object-top bg-[#050711] relative z-10 select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
             onError={(e) => {
-              // Fallback to cute robot SVG if JPG has an issue
-              (e.currentTarget as HTMLImageElement).src = '/assets/images/cute-robot.svg';
+              // Fallback to cute robot JPG if custom asset fails
+              (e.currentTarget as HTMLImageElement).src = '/assets/images/cute-robot.jpg';
             }}
           />
 
@@ -271,8 +271,8 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
               <div className="relative">
                 <img
                   src={robotAvatarUrl}
-                  alt="Assistant"
-                  className="w-10 h-10 rounded-full object-cover border-2 border-cyan-400 shadow-md"
+                  alt="Elvora Vision Assistant"
+                  className="w-10 h-10 rounded-full object-cover object-top bg-[#050711] border-2 border-cyan-400 shadow-md"
                 />
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#00ff87] border-2 border-[#111728]"></span>
               </div>

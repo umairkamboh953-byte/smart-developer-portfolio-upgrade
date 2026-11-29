@@ -38,7 +38,8 @@ service cloud.firestore {
       return isVerifiedUser() &&
         request.auth.token.email.lower() in [
           'smartdeveloper125@gmail.com',
-          'umairkamboh953@gmail.com'
+          'umairkamboh953@gmail.com',
+          'elvoravision@gmail.com'
         ];
     }
 
@@ -190,7 +191,8 @@ service cloud.firestore {
         'orderNumber', 'websiteId', 'websiteTitle', 'amount', 'currency',
         'customerName', 'customerEmail', 'customerPhone', 'customerCountry',
         'licenseType', 'preferredPaymentMethod', 'customizationAddons', 'customerNotes',
-        'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes', 'downloadLink', 'createdAt'
+        'orderStatus', 'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes',
+        'downloadLink', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
@@ -208,19 +210,21 @@ service cloud.firestore {
         (!('preferredPaymentMethod' in data) || isValidString(data.preferredPaymentMethod, 0, 120)) &&
         (!('customizationAddons' in data) || isValidStringList(data.customizationAddons, 20)) &&
         (!('customerNotes' in data) || isValidString(data.customerNotes, 0, 2000)) &&
+        (!('orderStatus' in data) || data.orderStatus in ['Pending', 'In Progress', 'Completed', 'Cancelled']) &&
         data.paymentStatus in ['Pending Verification', 'Verified & Paid', 'Rejected'] &&
         data.deliveryStatus in ['Preparing Package', 'Delivered', 'On Hold'] &&
         (!('deliveryPackageNotes' in data) || isValidString(data.deliveryPackageNotes, 0, 2000)) &&
         (!('downloadLink' in data) || isValidString(data.downloadLink, 0, 2000)) &&
-        isValidString(data.createdAt, 1, 64);
+        isValidString(data.createdAt, 1, 64) &&
+        (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 64));
     }
 
     function isValidOrderPublicStatus(data, docId) {
       let requiredKeys = ['orderNumber', 'websiteTitle', 'amount', 'currency', 'paymentStatus', 'deliveryStatus', 'createdAt'];
       let allowedKeys = [
         'orderNumber', 'websiteTitle', 'amount', 'currency', 'licenseType',
-        'preferredPaymentMethod', 'paymentStatus', 'deliveryStatus',
-        'deliveryPackageNotes', 'downloadLink', 'createdAt'
+        'preferredPaymentMethod', 'orderStatus', 'paymentStatus', 'deliveryStatus',
+        'deliveryPackageNotes', 'downloadLink', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
@@ -231,11 +235,13 @@ service cloud.firestore {
         isValidString(data.currency, 1, 10) &&
         (!('licenseType' in data) || isValidString(data.licenseType, 0, 120)) &&
         (!('preferredPaymentMethod' in data) || isValidString(data.preferredPaymentMethod, 0, 120)) &&
+        (!('orderStatus' in data) || data.orderStatus in ['Pending', 'In Progress', 'Completed', 'Cancelled']) &&
         data.paymentStatus in ['Pending Verification', 'Verified & Paid', 'Rejected'] &&
         data.deliveryStatus in ['Preparing Package', 'Delivered', 'On Hold'] &&
         (!('deliveryPackageNotes' in data) || isValidString(data.deliveryPackageNotes, 0, 2000)) &&
         (!('downloadLink' in data) || isValidString(data.downloadLink, 0, 2000)) &&
-        isValidString(data.createdAt, 1, 64);
+        isValidString(data.createdAt, 1, 64) &&
+        (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 64));
     }
 
     function isValidTeamMember(data, docId) {
@@ -249,6 +255,49 @@ service cloud.firestore {
         data.role == 'member' &&
         isValidString(data.addedAt, 1, 64) &&
         isValidString(data.addedBy, 3, 200);
+    }
+
+    function isValidNotificationSettings(data) {
+      let requiredKeys = ['notificationEmail', 'pushEnabled', 'emailAlertsEnabled', 'notifyOnOrders', 'notifyOnInquiries', 'notifyOnListings'];
+      let allowedKeys = ['notificationEmail', 'pushEnabled', 'emailAlertsEnabled', 'notifyOnOrders', 'notifyOnInquiries', 'notifyOnListings', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidString(data.notificationEmail, 3, 200) &&
+        data.pushEnabled is bool &&
+        data.emailAlertsEnabled is bool &&
+        data.notifyOnOrders is bool &&
+        data.notifyOnInquiries is bool &&
+        data.notifyOnListings is bool &&
+        (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 64));
+    }
+
+    function isValidActivityLog(data, docId) {
+      let requiredKeys = ['id', 'type', 'title', 'message', 'targetEmail', 'read', 'createdAt'];
+      let allowedKeys = ['id', 'type', 'title', 'message', 'targetEmail', 'referenceId', 'read', 'createdAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        data.type in ['order', 'inquiry', 'listing', 'faq', 'category', 'system'] &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.message, 1, 500) &&
+        isValidString(data.targetEmail, 3, 200) &&
+        (!('referenceId' in data) || isValidString(data.referenceId, 0, 128)) &&
+        data.read is bool &&
+        isValidString(data.createdAt, 1, 64);
+    }
+
+    function isValidPushSubscription(data, docId) {
+      let requiredKeys = ['id', 'email', 'endpoint', 'updatedAt'];
+      let allowedKeys = ['id', 'email', 'endpoint', 'deviceLabel', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        isValidString(data.email, 3, 200) &&
+        isValidString(data.endpoint, 10, 1500) &&
+        (!('deviceLabel' in data) || isValidString(data.deviceLabel, 0, 120)) &&
+        isValidString(data.updatedAt, 1, 64);
     }
 
     // ---------------------------------------------------------
@@ -301,6 +350,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Owner-only notification settings
+    match /settings/notifications {
+      allow get: if isOwner();
+      allow list: if false;
+      allow create: if isOwner() && isValidNotificationSettings(incoming());
+      allow update: if isOwner() && isValidNotificationSettings(incoming());
+      allow delete: if false;
+    }
+
     // FAQs
     match /faqs/{faqId} {
       allow get: if isValidId(faqId);
@@ -341,6 +399,7 @@ service cloud.firestore {
       allow list: if isOwner();
       allow create: if isValidId(orderNumber) &&
         isValidOrder(incoming(), orderNumber) &&
+        (!('orderStatus' in incoming()) || incoming().orderStatus == 'Pending') &&
         incoming().paymentStatus == 'Pending Verification' &&
         incoming().deliveryStatus == 'Preparing Package' &&
         !('downloadLink' in incoming()) &&
@@ -351,7 +410,7 @@ service cloud.firestore {
         isValidOrder(incoming(), orderNumber) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes', 'downloadLink'
+          'orderStatus', 'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes', 'downloadLink', 'updatedAt'
         ]);
       allow delete: if isValidId(orderNumber) && isOwner();
     }
@@ -362,6 +421,7 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isValidId(orderNumber) &&
         isValidOrderPublicStatus(incoming(), orderNumber) &&
+        (!('orderStatus' in incoming()) || incoming().orderStatus == 'Pending') &&
         incoming().paymentStatus == 'Pending Verification' &&
         incoming().deliveryStatus == 'Preparing Package' &&
         !('downloadLink' in incoming()) &&
@@ -372,7 +432,7 @@ service cloud.firestore {
         isValidOrderPublicStatus(incoming(), orderNumber) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes', 'downloadLink'
+          'orderStatus', 'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes', 'downloadLink', 'updatedAt'
         ]);
       allow delete: if isValidId(orderNumber) && isOwner();
     }
@@ -387,6 +447,42 @@ service cloud.firestore {
       allow create: if isValidId(memberId) && isOwner() && isValidTeamMember(incoming(), memberId);
       allow update: if isValidId(memberId) && isOwner() && isValidTeamMember(incoming(), memberId) && incoming().addedAt == existing().addedAt;
       allow delete: if isValidId(memberId) && isOwner();
+    }
+
+    // Activity notifications feed (public/admin create unread alert, Owner-only read/mark-read/delete)
+    match /activityLogs/{activityId} {
+      allow get: if isValidId(activityId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(activityId) &&
+        isValidActivityLog(incoming(), activityId) &&
+        incoming().read == false;
+      allow update: if isValidId(activityId) &&
+        isOwner() &&
+        isValidActivityLog(incoming(), activityId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(activityId) && isOwner();
+    }
+
+    // Admin Push Subscription metadata
+    match /pushSubscriptions/{subId} {
+      allow get: if isValidId(subId) && (
+        isOwner() ||
+        (isVerifiedUser() && resource != null && resource.data.email == request.auth.token.email.lower())
+      );
+      allow list: if isOwner();
+      allow create: if isValidId(subId) &&
+        isValidPushSubscription(incoming(), subId) &&
+        (isOwner() || isTeamMember()) &&
+        incoming().email == request.auth.token.email.lower();
+      allow update: if isValidId(subId) &&
+        isValidPushSubscription(incoming(), subId) &&
+        (isOwner() || isTeamMember()) &&
+        incoming().email == request.auth.token.email.lower();
+      allow delete: if isValidId(subId) && (
+        isOwner() ||
+        (isVerifiedUser() && resource != null && resource.data.email == request.auth.token.email.lower())
+      );
     }
   }
 }

@@ -5,6 +5,7 @@
 const AUTHORIZED_ADMIN_EMAILS = [
   'smartdeveloper125@gmail.com',
   'umairkamboh953@gmail.com',
+  'elvoravision@gmail.com',
   'smartbuy9@gmail.com'
 ];
 

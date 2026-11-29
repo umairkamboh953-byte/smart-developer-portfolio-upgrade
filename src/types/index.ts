@@ -53,6 +53,8 @@ export interface CustomInquiry {
   createdAt: string;
 }
 
+export type OrderStatus = 'Pending' | 'In Progress' | 'Completed' | 'Cancelled';
+
 export interface PurchaseOrder {
   orderNumber: string;
   websiteId: string;
@@ -67,11 +69,13 @@ export interface PurchaseOrder {
   preferredPaymentMethod: string;
   customizationAddons: string[];
   customerNotes?: string;
+  orderStatus?: OrderStatus;
   paymentStatus: 'Pending Verification' | 'Verified & Paid' | 'Rejected';
   deliveryStatus: 'Preparing Package' | 'Delivered' | 'On Hold';
   deliveryPackageNotes?: string;
   downloadLink?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface PublicSettings {
@@ -109,3 +113,31 @@ export interface TeamMember {
   addedBy: string;
 }
 
+export interface NotificationSettings {
+  notificationEmail: string;
+  pushEnabled: boolean;
+  emailAlertsEnabled: boolean;
+  notifyOnOrders: boolean;
+  notifyOnInquiries: boolean;
+  notifyOnListings: boolean;
+  updatedAt?: string;
+}
+
+export interface ActivityEvent {
+  id: string;
+  type: 'order' | 'inquiry' | 'listing' | 'faq' | 'category' | 'system';
+  title: string;
+  message: string;
+  targetEmail: string;
+  referenceId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  email: string;
+  endpoint: string;
+  deviceLabel?: string;
+  updatedAt: string;
+}

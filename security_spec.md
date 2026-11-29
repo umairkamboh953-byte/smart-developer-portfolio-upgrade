@@ -3,12 +3,13 @@
 ## 1. Data Invariants
 1. **Default Deny**: All unmatched Firestore paths are explicitly denied (`allow read, write: if false`).
 2. **Verified Admin & Team Identity**:
-   - Owners (`smartdeveloper125@gmail.com`, `umairkamboh953@gmail.com`) require `request.auth != null && request.auth.token.email_verified == true`.
-   - Invited Team Members require a matching verified email document in `/teamMembers/{memberId}` and are strictly blocked from all `delete` operations and from managing `/teamMembers`, `/orders`, `/inquiries`, and `/settings`.
+   - Owners (`smartdeveloper125@gmail.com`, `umairkamboh953@gmail.com`, `elvoravision@gmail.com`) require `request.auth != null && request.auth.token.email_verified == true`.
+   - Invited Team Members require a matching verified email document in `/teamMembers/{memberId}` and are strictly blocked from all `delete` operations and from managing `/teamMembers`, `/orders`, `/inquiries`, `/activityLogs`, and `/settings`.
 3. **PII Isolation**:
-   - `/orders/{orderNumber}` and `/inquiries/{inquiryId}` contain PII (`email`, `phone`, `customerName`) and can ONLY be read/listed/updated/deleted by verified Owners.
+   - `/orders/{orderNumber}`, `/inquiries/{inquiryId}`, `/settings/notifications`, and `/pushSubscriptions/{subId}` contain PII or private admin metadata and can ONLY be read/listed by verified Owners (or own push subscription document).
    - Public order tracking uses `/orderStatuses/{orderNumber}` which omits customer PII and forbids `list` queries (`allow list: if false`).
-   - Public `create` on `/orders/{orderNumber}` requires an atomic synchronous `orderStatuses/{orderNumber}` creation (`existsAfter`) and strict initial status (`paymentStatus == 'Pending Verification'`, `deliveryStatus == 'Preparing Package'`).
+   - `/activityLogs/{activityId}` stores sanitized, non-PII summaries readable only by verified Owners, with `read == false` enforced on creation.
+   - Public `create` on `/orders/{orderNumber}` requires an atomic synchronous `orderStatuses/{orderNumber}` creation (`existsAfter`) and strict initial status (`orderStatus == 'Pending'`, `paymentStatus == 'Pending Verification'`, `deliveryStatus == 'Preparing Package'`).
 4. **No O(n) Lookups in `list` Rules**: `allow list` never invokes `get()` or `exists()`.
 5. **Strict Schema & Bounds**: Every write validates `isValidId()` and `isValid[Entity](incoming())` with strict `keys().hasAll(...)`, `keys().hasOnly(...)`, type checks, and string/array length limits.
 

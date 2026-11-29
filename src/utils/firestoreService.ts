@@ -26,9 +26,39 @@ import {
   FAQItem,
   CustomInquiry,
   PurchaseOrder,
+  OrderStatus,
   TeamMember,
-  UserRole
+  UserRole,
+  NotificationSettings,
+  ActivityEvent,
+  PushSubscriptionRecord
 } from '../types';
+import { safeFetchJson } from './api';
+
+export function resolveOrderStatus(order: Partial<PurchaseOrder> | null | undefined): OrderStatus {
+  if (!order) return 'Pending';
+  if (
+    order.orderStatus === 'Pending' ||
+    order.orderStatus === 'In Progress' ||
+    order.orderStatus === 'Completed' ||
+    order.orderStatus === 'Cancelled'
+  ) {
+    return order.orderStatus;
+  }
+  if (order.deliveryStatus === 'Delivered') return 'Completed';
+  if (order.paymentStatus === 'Rejected') return 'Cancelled';
+  if (order.paymentStatus === 'Verified & Paid') return 'In Progress';
+  return 'Pending';
+}
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  notificationEmail: 'elvoravision@gmail.com',
+  pushEnabled: true,
+  emailAlertsEnabled: true,
+  notifyOnOrders: true,
+  notifyOnInquiries: true,
+  notifyOnListings: true
+};
 
 function sanitizeId(raw: string, prefix: string): string {
   const cleaned = String(raw || '')
@@ -347,7 +377,14 @@ export const firestoreService = {
         // Strip immutable keys so both Owner and Team Member updates pass security rules cleanly
         const { id: _id, createdAt: _createdAt, createdByEmail: _createdBy, ...updateFields } = fullPayload;
         await updateDoc(docRef, updateFields);
-        return { ...existingData, ...updateFields, id, createdAt: existingData.createdAt } as WebsiteListing;
+        const updatedListing = { ...existingData, ...updateFields, id, createdAt: existingData.createdAt } as WebsiteListing;
+        this.logActivity({
+          type: 'listing',
+          title: 'Website Listing Updated',
+          message: `"${updatedListing.title}" was updated${currentEmail ? ` by ${currentEmail}` : ''}.`,
+          referenceId: id
+        }).catch(() => {});
+        return updatedListing;
       }
 
       const fullPayload = buildListingWritePayload(
@@ -357,6 +394,12 @@ export const firestoreService = {
         currentEmail || undefined
       );
       await setDoc(docRef, fullPayload);
+      this.logActivity({
+        type: 'listing',
+        title: 'New Website Added',
+        message: `"${fullPayload.title}" (${fullPayload.category}) was added${currentEmail ? ` by ${currentEmail}` : ''}.`,
+        referenceId: id
+      }).catch(() => {});
       return fullPayload as WebsiteListing;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `listings/${id}`);
@@ -465,6 +508,12 @@ export const firestoreService = {
 
     try {
       await setDoc(doc(db, 'inquiries', id), payload);
+      this.logActivity({
+        type: 'inquiry',
+        title: 'New Website Inquiry Received',
+        message: `${payload.fullName} (${payload.businessName}) submitted a ${payload.websiteType} inquiry.`,
+        referenceId: id
+      }).catch(() => {});
       return payload;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `inquiries/${id}`);
@@ -528,9 +577,11 @@ export const firestoreService = {
       preferredPaymentMethod: clampString(input.preferredPaymentMethod || 'Bank Transfer', 120),
       customizationAddons: cleanStringArray(input.customizationAddons, 20, 200),
       customerNotes: clampString(input.customerNotes || '', 2000),
+      orderStatus: 'Pending',
       paymentStatus: 'Pending Verification',
       deliveryStatus: 'Preparing Package',
-      createdAt
+      createdAt,
+      updatedAt: createdAt
     };
 
     const publicStatus: Record<string, any> = {
@@ -540,9 +591,11 @@ export const firestoreService = {
       currency: privateOrder.currency,
       licenseType: privateOrder.licenseType,
       preferredPaymentMethod: privateOrder.preferredPaymentMethod,
+      orderStatus: 'Pending',
       paymentStatus: 'Pending Verification',
       deliveryStatus: 'Preparing Package',
-      createdAt
+      createdAt,
+      updatedAt: createdAt
     };
 
     try {
@@ -550,6 +603,12 @@ export const firestoreService = {
       batch.set(doc(db, 'orders', orderNumber), privateOrder);
       batch.set(doc(db, 'orderStatuses', orderNumber), publicStatus);
       await batch.commit();
+      this.logActivity({
+        type: 'order',
+        title: `New Order ${orderNumber}`,
+        message: `${privateOrder.customerName} ordered "${privateOrder.websiteTitle}" (${privateOrder.currency} ${privateOrder.amount.toLocaleString()}).`,
+        referenceId: orderNumber
+      }).catch(() => {});
       return privateOrder as PurchaseOrder;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `orders/${orderNumber}`);
@@ -562,10 +621,13 @@ export const firestoreService = {
       const snap = await getDoc(doc(db, 'orderStatuses', cleanId));
       if (!snap.exists()) return null;
       const data = snap.data();
+      const orderStatus = resolveOrderStatus(data);
+      const isDelivered = data.deliveryStatus === 'Delivered' || orderStatus === 'Completed';
       return {
         ...data,
+        orderStatus,
         downloadLink:
-          data.paymentStatus === 'Verified & Paid' && data.deliveryStatus === 'Delivered'
+          data.paymentStatus === 'Verified & Paid' && isDelivered
             ? data.downloadLink
             : undefined,
         deliveryPackageNotes:
@@ -576,20 +638,87 @@ export const firestoreService = {
     }
   },
 
+  subscribeOrderStatus(
+    orderNumber: string,
+    onData: (statusDoc: any | null) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    const cleanId = sanitizeId(orderNumber.trim().toUpperCase(), 'ORD');
+    const docPath = `orderStatuses/${cleanId}`;
+    return onSnapshot(
+      doc(db, 'orderStatuses', cleanId),
+      (snap) => {
+        if (!snap.exists()) {
+          onData(null);
+          return;
+        }
+        const data = snap.data();
+        const orderStatus = resolveOrderStatus(data);
+        const isDelivered = data.deliveryStatus === 'Delivered' || orderStatus === 'Completed';
+        onData({
+          ...data,
+          orderStatus,
+          downloadLink:
+            data.paymentStatus === 'Verified & Paid' && isDelivered
+              ? data.downloadLink
+              : undefined,
+          deliveryPackageNotes:
+            data.paymentStatus === 'Verified & Paid' ? data.deliveryPackageNotes : undefined
+        });
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, docPath);
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  },
+
   async getOrders(): Promise<PurchaseOrder[]> {
     try {
       const snap = await getDocs(collection(db, 'orders'));
       return snap.docs
-        .map((d) => d.data() as PurchaseOrder)
+        .map((d) => {
+          const data = d.data() as PurchaseOrder;
+          return { ...data, orderStatus: resolveOrderStatus(data) };
+        })
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'orders');
     }
   },
 
+  subscribeOrders(
+    onData: (orders: PurchaseOrder[]) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    return onSnapshot(
+      collection(db, 'orders'),
+      (snap) => {
+        const items = snap.docs
+          .map((d) => {
+            const data = d.data() as PurchaseOrder;
+            return { ...data, orderStatus: resolveOrderStatus(data) };
+          })
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        onData(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'orders');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  },
+
   async updateOrder(
     orderNumber: string,
     updates: {
+      orderStatus?: OrderStatus;
       paymentStatus?: PurchaseOrder['paymentStatus'];
       deliveryStatus?: PurchaseOrder['deliveryStatus'];
       downloadLink?: string;
@@ -597,7 +726,10 @@ export const firestoreService = {
     }
   ): Promise<void> {
     const cleanId = sanitizeId(orderNumber, 'ORD');
-    const cleanUpdates: Record<string, any> = {};
+    const cleanUpdates: Record<string, any> = {
+      updatedAt: new Date().toISOString()
+    };
+    if (updates.orderStatus !== undefined) cleanUpdates.orderStatus = updates.orderStatus;
     if (updates.paymentStatus !== undefined) cleanUpdates.paymentStatus = updates.paymentStatus;
     if (updates.deliveryStatus !== undefined) cleanUpdates.deliveryStatus = updates.deliveryStatus;
     if (updates.downloadLink !== undefined) cleanUpdates.downloadLink = clampString(updates.downloadLink, 2000);
@@ -664,8 +796,196 @@ export const firestoreService = {
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `teamMembers/${cleanId}`);
     }
+  },
+
+  // -------------------------------------------------------------
+  // NOTIFICATION SETTINGS & REAL-TIME ACTIVITY LOGS (elvoravision@gmail.com)
+  // -------------------------------------------------------------
+  async getNotificationSettings(): Promise<NotificationSettings> {
+    try {
+      const snap = await getDoc(doc(db, 'settings', 'notifications'));
+      if (snap.exists()) {
+        return { ...DEFAULT_NOTIFICATION_SETTINGS, ...(snap.data() as NotificationSettings) };
+      }
+      return DEFAULT_NOTIFICATION_SETTINGS;
+    } catch {
+      return DEFAULT_NOTIFICATION_SETTINGS;
+    }
+  },
+
+  async saveNotificationSettings(settings: NotificationSettings): Promise<NotificationSettings> {
+    const payload: NotificationSettings = {
+      notificationEmail: clampString((settings.notificationEmail || 'elvoravision@gmail.com').trim().toLowerCase(), 200),
+      pushEnabled: Boolean(settings.pushEnabled),
+      emailAlertsEnabled: Boolean(settings.emailAlertsEnabled),
+      notifyOnOrders: Boolean(settings.notifyOnOrders),
+      notifyOnInquiries: Boolean(settings.notifyOnInquiries),
+      notifyOnListings: Boolean(settings.notifyOnListings),
+      updatedAt: new Date().toISOString()
+    };
+    try {
+      await setDoc(doc(db, 'settings', 'notifications'), payload);
+      return payload;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'settings/notifications');
+    }
+  },
+
+  async logActivity(input: {
+    type: ActivityEvent['type'];
+    title: string;
+    message: string;
+    targetEmail?: string;
+    referenceId?: string;
+  }): Promise<ActivityEvent | null> {
+    const id = sanitizeId(`act-${Date.now()}-${Math.floor(Math.random() * 1000)}`, 'act');
+    let targetEmail = clampString((input.targetEmail || 'elvoravision@gmail.com').trim().toLowerCase(), 200);
+
+    try {
+      const email = auth.currentUser?.email?.toLowerCase().trim();
+      if (email && isOwnerEmail(email)) {
+        const cfg = await this.getNotificationSettings();
+        if (cfg.notificationEmail) {
+          targetEmail = clampString(cfg.notificationEmail, 200);
+        }
+      }
+    } catch {
+      // keep default targetEmail
+    }
+
+    const eventDoc: ActivityEvent = {
+      id,
+      type: input.type,
+      title: clampString(input.title, 200),
+      message: clampString(input.message, 500),
+      targetEmail,
+      referenceId: clampString(input.referenceId || '', 128),
+      read: false,
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      await setDoc(doc(db, 'activityLogs', id), eventDoc);
+    } catch (err) {
+      console.warn('Firestore activity log warning:', err);
+    }
+
+    // Dispatch backend Web Push + Email alert (gracefully skipped on static hosting if API returns 404)
+    safeFetchJson('/api/notify-activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: eventDoc.type,
+        title: eventDoc.title,
+        message: eventDoc.message,
+        referenceId: eventDoc.referenceId,
+        targetEmail: eventDoc.targetEmail
+      })
+    }).catch(() => {});
+
+    return eventDoc;
+  },
+
+  subscribeActivityLogs(onData: (events: ActivityEvent[]) => void): Unsubscribe {
+    return onSnapshot(
+      collection(db, 'activityLogs'),
+      (snap) => {
+        const items = snap.docs
+          .map((d) => d.data() as ActivityEvent)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        onData(items);
+      },
+      (error) => {
+        console.warn('Firestore activityLogs listener error:', error.message);
+      }
+    );
+  },
+
+  async markActivityRead(id: string): Promise<void> {
+    const cleanId = sanitizeId(id, 'act');
+    try {
+      await updateDoc(doc(db, 'activityLogs', cleanId), { read: true });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `activityLogs/${cleanId}`);
+    }
+  },
+
+  async markAllActivitiesRead(ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    try {
+      const batch = writeBatch(db);
+      ids.slice(0, 400).forEach((id) => {
+        const cleanId = sanitizeId(id, 'act');
+        batch.update(doc(db, 'activityLogs', cleanId), { read: true });
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, 'activityLogs');
+    }
+  },
+
+  async deleteActivityLog(id: string): Promise<void> {
+    const cleanId = sanitizeId(id, 'act');
+    try {
+      await deleteDoc(doc(db, 'activityLogs', cleanId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `activityLogs/${cleanId}`);
+    }
+  },
+
+  async savePushSubscriptionRecord(
+    email: string,
+    endpoint: string,
+    deviceLabel = 'Mobile / Desktop'
+  ): Promise<PushSubscriptionRecord> {
+    const cleanEmail = clampString(email.toLowerCase().trim(), 200);
+    const id = sanitizeId(
+      `sub-${teamMemberDocId(cleanEmail)}-${Math.abs(hashString(endpoint))}`,
+      'sub'
+    );
+    const record: PushSubscriptionRecord = {
+      id,
+      email: cleanEmail,
+      endpoint: clampString(endpoint, 1500),
+      deviceLabel: clampString(deviceLabel, 120),
+      updatedAt: new Date().toISOString()
+    };
+    try {
+      await setDoc(doc(db, 'pushSubscriptions', id), record);
+      return record;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `pushSubscriptions/${id}`);
+    }
+  },
+
+  async getPushSubscriptionRecords(): Promise<PushSubscriptionRecord[]> {
+    try {
+      const snap = await getDocs(collection(db, 'pushSubscriptions'));
+      return snap.docs.map((d) => d.data() as PushSubscriptionRecord);
+    } catch {
+      return [];
+    }
+  },
+
+  async deletePushSubscriptionRecord(id: string): Promise<void> {
+    const cleanId = sanitizeId(id, 'sub');
+    try {
+      await deleteDoc(doc(db, 'pushSubscriptions', cleanId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `pushSubscriptions/${cleanId}`);
+    }
   }
 };
+
+function hashString(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash |= 0;
+  }
+  return hash;
+}
 
 export async function compressImageFileToDataUrl(file: File, maxWidth = 1200, quality = 0.78): Promise<string> {
   return new Promise((resolve, reject) => {

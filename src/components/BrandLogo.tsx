@@ -15,12 +15,12 @@ const SIZE_CLASSES: Record<NonNullable<BrandLogoProps['size']>, string> = {
 export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '' }) => {
   return (
     <div
-      className={`${SIZE_CLASSES[size]} rounded-full overflow-hidden bg-[#02050d] border-2 border-cyan-400/60 shadow-lg shadow-cyan-500/25 shrink-0 relative ${className}`}
+      className={`${SIZE_CLASSES[size]} rounded-xl overflow-hidden bg-black border border-cyan-400/50 shadow-lg shadow-cyan-500/20 shrink-0 relative flex items-center justify-center p-0.5 ${className}`}
     >
       <img
-        src="/assets/aistudio/image_2ffb590b.png"
+        src="/assets/aistudio/image_4dad9446.png?v=3"
         alt="Elvora Vision Logo"
-        className="w-full h-full object-cover object-[50%_60%] scale-[1.03] select-none pointer-events-none"
+        className="w-full h-full object-contain object-center select-none pointer-events-none"
       />
     </div>
   );

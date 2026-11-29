@@ -215,9 +215,10 @@
   width: 100% !important;
   height: 100% !important;
   border-radius: 9999px !important;
-  background-image: url('/assets/images/cute-robot.jpg') !important;
+  background-color: #050711 !important;
+  background-image: url('/assets/aistudio/image_e01e36e6.png') !important;
   background-size: cover !important;
-  background-position: center !important;
+  background-position: top center !important;
   background-repeat: no-repeat !important;
   display: block !important;
 }

@@ -117,7 +117,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onClose, onLog
             </div>
             <div className="flex items-center gap-2 text-xs font-mono text-white bg-black/40 p-2 rounded-lg border border-white/5">
               <Mail className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="truncate">smartdeveloper125@gmail.com / umairkamboh953@gmail.com</span>
+              <span className="truncate">elvoravision@gmail.com / smartdeveloper125 / umairkamboh953</span>
             </div>
           </div>
 
@@ -127,12 +127,23 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onClose, onLog
               type="email"
               value={googleEmail}
               onChange={(e) => setGoogleEmail(e.target.value)}
-              placeholder="smartdeveloper125@gmail.com"
+              placeholder="elvoravision@gmail.com"
               className="w-full px-4 py-2.5 bg-[#14182a] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGoogleEmail('elvoravision@gmail.com')}
+              className={`flex-1 py-1 px-2 rounded-lg border text-[11px] font-mono transition-colors text-center truncate cursor-pointer ${
+                googleEmail.toLowerCase() === 'elvoravision@gmail.com'
+                  ? 'border-blue-500 bg-blue-600/20 text-blue-300'
+                  : 'border-white/5 bg-[#121626] text-slate-400'
+              }`}
+            >
+              elvoravision
+            </button>
             <button
               type="button"
               onClick={() => setGoogleEmail('smartdeveloper125@gmail.com')}
