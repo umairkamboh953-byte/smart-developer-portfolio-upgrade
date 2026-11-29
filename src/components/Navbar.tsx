@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { CurrencyCode } from '../types';
+import { User } from 'firebase/auth';
+import { CurrencyCode, CustomerProfile } from '../types';
 import { CURRENCIES } from '../utils/currency';
-import { Globe, Menu, X, ArrowUpRight, Search, FileCheck, Lock } from 'lucide-react';
+import { Globe, Menu, X, ArrowUpRight, FileCheck, Lock, UserCircle2, BellRing } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -12,6 +13,11 @@ interface NavbarProps {
   onCurrencyChange: (c: CurrencyCode) => void;
   onOpenOrderStatus: () => void;
   onOpenAdminLogin?: () => void;
+  customerUser?: User | null;
+  customerProfile?: CustomerProfile | null;
+  onOpenAccount?: () => void;
+  notificationPermission?: 'unsupported' | NotificationPermission;
+  onEnableNotifications?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -20,9 +26,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   currency,
   onCurrencyChange,
   onOpenOrderStatus,
-  onOpenAdminLogin
+  onOpenAdminLogin,
+  customerUser,
+  customerProfile,
+  onOpenAccount,
+  notificationPermission,
+  onEnableNotifications
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const accountDisplayName =
+    customerProfile?.displayName ||
+    customerUser?.displayName ||
+    customerUser?.email?.split('@')[0] ||
+    'Account';
+  const accountFirstName = accountDisplayName.split(' ')[0];
+  const accountPhoto = customerProfile?.photoURL || customerUser?.photoURL || '';
 
   const handleLinkClick = (view: string) => {
     onNavigate(view);
@@ -134,6 +153,33 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* In-App PWA Install Button (only visible when installable / iOS) */}
           <PWAInstallButton variant="navbar" />
 
+          {/* Customer Account / Continue with Google */}
+          {onOpenAccount && (
+            <button
+              onClick={onOpenAccount}
+              className="inline-flex items-center gap-2 px-3 py-1.5 min-h-[36px] text-xs font-medium text-slate-200 hover:text-white bg-[#131625] hover:bg-[#1a1f36] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in or create customer account'}
+            >
+              {customerUser ? (
+                accountPhoto ? (
+                  <img
+                    src={accountPhoto}
+                    alt={accountFirstName}
+                    className="w-4 h-4 rounded-full object-cover shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="w-4 h-4 rounded-full bg-blue-600/30 text-blue-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                    {accountFirstName.charAt(0).toUpperCase()}
+                  </span>
+                )
+              ) : (
+                <UserCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
+              )}
+              <span>{customerUser ? accountFirstName : 'Sign In'}</span>
+            </button>
+          )}
+
           {/* Primary Action Button */}
           <button
             onClick={() => handleLinkClick('marketplace')}
@@ -144,8 +190,40 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
 
-        {/* Mobile View: Hamburger Menu Button with 44x44px touch area */}
-        <div className="flex md:hidden items-center">
+        {/* Mobile View: Customer Account Icon + Hamburger Menu Button */}
+        <div className="flex md:hidden items-center gap-2 shrink-0">
+          {onOpenAccount && (
+            <button
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenAccount();
+              }}
+              className="min-w-[44px] min-h-[44px] p-2 text-slate-200 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center relative"
+              aria-label={customerUser ? `Customer Account (${accountDisplayName})` : 'Sign in to Customer Account'}
+              title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in with Google'}
+            >
+              {customerUser ? (
+                accountPhoto ? (
+                  <img
+                    src={accountPhoto}
+                    alt={accountFirstName}
+                    className="w-6 h-6 rounded-full object-cover ring-1 ring-blue-400/60"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-blue-600/30 text-blue-300 text-xs font-bold flex items-center justify-center">
+                    {accountFirstName.charAt(0).toUpperCase()}
+                  </span>
+                )
+              ) : (
+                <UserCircle2 className="w-5 h-5 text-blue-400" />
+              )}
+              {customerUser && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#08090E]" />
+              )}
+            </button>
+          )}
+
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="min-w-[44px] min-h-[44px] p-2 text-slate-300 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center"
@@ -266,6 +344,41 @@ export const Navbar: React.FC<NavbarProps> = ({
               onActionComplete={() => setMobileMenuOpen(false)}
             />
 
+            {/* Customer Account Button in Mobile Drawer */}
+            {onOpenAccount && (
+              <button
+                onClick={() => {
+                  onOpenAccount();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#121629] hover:bg-[#1a203b] border border-white/10 text-slate-200 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {customerUser && accountPhoto ? (
+                    <img
+                      src={accountPhoto}
+                      alt={accountFirstName}
+                      className="w-5 h-5 rounded-full object-cover shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <UserCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
+                  )}
+                  <div className="text-left truncate">
+                    <div className="font-semibold text-white truncate">
+                      {customerUser ? accountDisplayName : 'Customer Account'}
+                    </div>
+                    {customerUser?.email && (
+                      <div className="text-[10px] text-slate-400 truncate">{customerUser.email}</div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[11px] text-blue-400 font-semibold shrink-0 ml-2">
+                  {customerUser ? 'My Orders →' : 'Continue with Google →'}
+                </span>
+              </button>
+            )}
+
             {/* Order Status Checker Button */}
             <button
               onClick={() => {
@@ -280,6 +393,45 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
               <span className="text-[11px] text-blue-400 font-semibold">Track →</span>
             </button>
+
+            {/* Mobile Notifications Opt-In Button */}
+            {onEnableNotifications && notificationPermission !== 'unsupported' && (
+              <button
+                onClick={() => {
+                  onEnableNotifications();
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#121629] hover:bg-[#1a203b] border border-white/10 text-slate-200 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <BellRing
+                    className={`w-4 h-4 ${
+                      notificationPermission === 'granted'
+                        ? 'text-emerald-400'
+                        : notificationPermission === 'denied'
+                        ? 'text-rose-400'
+                        : 'text-blue-400'
+                    }`}
+                  />
+                  <span>Live Push Notifications</span>
+                </div>
+                <span
+                  className={`text-[11px] font-semibold ${
+                    notificationPermission === 'granted'
+                      ? 'text-emerald-400'
+                      : notificationPermission === 'denied'
+                      ? 'text-rose-400'
+                      : 'text-blue-400'
+                  }`}
+                >
+                  {notificationPermission === 'granted'
+                    ? 'Enabled ✓'
+                    : notificationPermission === 'denied'
+                    ? 'Blocked'
+                    : 'Enable →'}
+                </span>
+              </button>
+            )}
 
             {/* Currency Switcher in Mobile Drawer */}
             <div className="p-3 bg-[#121629] border border-white/10 rounded-xl flex items-center justify-between min-h-[44px]">

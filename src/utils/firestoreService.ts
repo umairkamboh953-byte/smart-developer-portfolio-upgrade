@@ -20,12 +20,14 @@ import {
   isOwnerEmail,
   teamMemberDocId
 } from '../firebase';
+import { User } from 'firebase/auth';
 import {
   WebsiteListing,
   PublicSettings,
   FAQItem,
   CustomInquiry,
   PurchaseOrder,
+  CustomerProfile,
   OrderStatus,
   TeamMember,
   UserRole,
@@ -503,6 +505,7 @@ export const firestoreService = {
       projectDescription: clampString((input.projectDescription || '').trim(), 5000),
       status: 'New',
       adminNotes: '',
+      ...(auth.currentUser?.uid ? { customerUid: sanitizeId(auth.currentUser.uid, 'usr') } : {}),
       createdAt: new Date().toISOString()
     };
 
@@ -580,6 +583,7 @@ export const firestoreService = {
       orderStatus: 'Pending',
       paymentStatus: 'Pending Verification',
       deliveryStatus: 'Preparing Package',
+      ...(auth.currentUser?.uid ? { customerUid: sanitizeId(auth.currentUser.uid, 'usr') } : {}),
       createdAt,
       updatedAt: createdAt
     };
@@ -745,6 +749,130 @@ export const firestoreService = {
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `orders/${cleanId}`);
     }
+  },
+
+  // -------------------------------------------------------------
+  // CUSTOMER ACCOUNTS (GOOGLE SIGN-IN, PROFILE & ORDER HISTORY)
+  // -------------------------------------------------------------
+  async getCustomerProfile(uid: string): Promise<CustomerProfile | null> {
+    const cleanUid = sanitizeId(uid, 'usr');
+    try {
+      const snap = await getDoc(doc(db, 'customers', cleanUid));
+      return snap.exists() ? (snap.data() as CustomerProfile) : null;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `customers/${cleanUid}`);
+    }
+  },
+
+  async upsertCustomerProfile(
+    user: User,
+    extra?: { displayName?: string; phone?: string; country?: string }
+  ): Promise<CustomerProfile> {
+    const cleanUid = sanitizeId(user.uid, 'usr');
+    const docRef = doc(db, 'customers', cleanUid);
+    const email = clampString((user.email || '').toLowerCase().trim(), 200);
+    const now = new Date().toISOString();
+
+    try {
+      const existingSnap = await getDoc(docRef);
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data() as CustomerProfile;
+        const nextProfile: CustomerProfile = {
+          uid: cleanUid,
+          email: existingData.email || email,
+          displayName:
+            clampString(
+              (extra?.displayName ?? existingData.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
+              200
+            ) || 'Customer',
+          photoURL: clampString(user.photoURL || existingData.photoURL || '', 1500),
+          phone: clampString((extra?.phone ?? existingData.phone ?? '').trim(), 50),
+          country: clampString((extra?.country ?? existingData.country ?? 'Pakistan').trim(), 100),
+          createdAt: existingData.createdAt || now,
+          updatedAt: now
+        };
+        await updateDoc(docRef, {
+          displayName: nextProfile.displayName,
+          photoURL: nextProfile.photoURL,
+          phone: nextProfile.phone,
+          country: nextProfile.country,
+          updatedAt: nextProfile.updatedAt
+        });
+        return nextProfile;
+      }
+
+      const freshProfile: CustomerProfile = {
+        uid: cleanUid,
+        email,
+        displayName:
+          clampString(
+            (extra?.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
+            200
+          ) || 'Customer',
+        photoURL: clampString(user.photoURL || '', 1500),
+        phone: clampString((extra?.phone ?? '').trim(), 50),
+        country: clampString((extra?.country ?? 'Pakistan').trim(), 100),
+        createdAt: now,
+        updatedAt: now
+      };
+      await setDoc(docRef, freshProfile);
+      return freshProfile;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `customers/${cleanUid}`);
+    }
+  },
+
+  subscribeCustomerOrders(
+    uid: string,
+    onData: (orders: PurchaseOrder[]) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    const cleanUid = sanitizeId(uid, 'usr');
+    const q = query(collection(db, 'orders'), where('customerUid', '==', cleanUid));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs
+          .map((d) => {
+            const data = d.data() as PurchaseOrder;
+            return { ...data, orderStatus: resolveOrderStatus(data) };
+          })
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        onData(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'orders');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  },
+
+  subscribeCustomerInquiries(
+    uid: string,
+    onData: (inquiries: CustomInquiry[]) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    const cleanUid = sanitizeId(uid, 'usr');
+    const q = query(collection(db, 'inquiries'), where('customerUid', '==', cleanUid));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs
+          .map((d) => d.data() as CustomInquiry)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        onData(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'inquiries');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
   },
 
   // -------------------------------------------------------------

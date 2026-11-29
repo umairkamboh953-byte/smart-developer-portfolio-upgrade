@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
-import { Send, CheckCircle2, AlertCircle, Loader2, Sparkles, ArrowRight } from 'lucide-react';
-import { CustomInquiry } from '../types';
+import React, { useState, useEffect } from 'react';
+import { User, signInWithPopup } from 'firebase/auth';
+import { Send, CheckCircle2, AlertCircle, Loader2, ArrowRight, UserCheck } from 'lucide-react';
+import { CustomInquiry, CustomerProfile } from '../types';
 import { safeFetchJson } from '../utils/api';
 import { firestoreService } from '../utils/firestoreService';
+import { auth, googleProvider } from '../firebase';
 
 interface CustomOrderFormProps {
   onSuccess?: (inquiry: CustomInquiry) => void;
   onExploreMarketplace?: () => void;
+  customerUser?: User | null;
+  customerProfile?: CustomerProfile | null;
+  onCustomerSignedIn?: (profile: CustomerProfile) => void;
 }
 
 const COUNTRIES = [
@@ -63,13 +68,16 @@ const BUDGET_RANGES = [
 
 export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
   onSuccess,
-  onExploreMarketplace
+  onExploreMarketplace,
+  customerUser,
+  customerProfile,
+  onCustomerSignedIn
 }) => {
   const [formData, setFormData] = useState({
-    fullName: '',
-    email: '',
+    fullName: customerProfile?.displayName || customerUser?.displayName || '',
+    email: customerProfile?.email || customerUser?.email || '',
     businessName: '',
-    country: 'Pakistan',
+    country: customerProfile?.country || 'Pakistan',
     websiteType: 'E-commerce Store (Full Shop & Cart)',
     requiredFeatures: ['Shopping Cart & Checkout', 'Admin Control Panel'] as string[],
     budgetRange: '$1,200 – $2,500 (Growth / E-commerce)',
@@ -79,8 +87,49 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedInquiry, setSubmittedInquiry] = useState<CustomInquiry | null>(null);
+
+  useEffect(() => {
+    if (customerUser || customerProfile) {
+      setFormData((prev) => ({
+        ...prev,
+        fullName: prev.fullName || customerProfile?.displayName || customerUser?.displayName || '',
+        email: prev.email || customerProfile?.email || customerUser?.email || '',
+        country: customerProfile?.country || prev.country
+      }));
+    }
+  }, [customerUser, customerProfile]);
+
+  const handleQuickGoogleSignIn = async () => {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
+      const credential = await signInWithPopup(auth, googleProvider);
+      const profile = await firestoreService.upsertCustomerProfile(credential.user);
+      setFormData((prev) => ({
+        ...prev,
+        fullName: profile.displayName || credential.user.displayName || prev.fullName,
+        email: profile.email || credential.user.email || prev.email,
+        country: profile.country || prev.country
+      }));
+      if (onCustomerSignedIn) onCustomerSignedIn(profile);
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError('Google sign-in popup was closed before completing login.');
+      } else if (err?.code === 'auth/popup-blocked') {
+        setError('Sign-in popup was blocked by your browser. You can still fill out the form manually.');
+      } else if (err?.code === 'auth/unauthorized-domain') {
+        setError('This domain needs to be added to Firebase Authentication -> Settings -> Authorized domains.');
+      } else {
+        setError(err?.message || 'Unable to connect Google account.');
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const toggleFeature = (feature: string) => {
     setFormData((prev) => {
@@ -241,9 +290,36 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
 
         {/* Section 1: Client & Business Info */}
         <div className="space-y-4">
-          <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
-            1. Contact & Business Details
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+              1. Contact & Business Details
+            </h3>
+            {customerUser ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Linked to {customerUser.email}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleQuickGoogleSignIn}
+                disabled={googleLoading}
+                className="inline-flex items-center justify-center gap-2 min-h-[36px] px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-900 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+              >
+                {googleLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-900" />
+                ) : (
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                  </svg>
+                )}
+                <span>Continue with Google</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             <div className="space-y-1.5">

@@ -161,7 +161,7 @@ service cloud.firestore {
       let allowedKeys = [
         'id', 'fullName', 'email', 'businessName', 'country', 'websiteType',
         'requiredFeatures', 'budgetRange', 'desiredCompletionDate', 'referenceUrl',
-        'projectDescription', 'status', 'adminNotes', 'createdAt'
+        'projectDescription', 'status', 'adminNotes', 'customerUid', 'createdAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
@@ -179,6 +179,7 @@ service cloud.firestore {
         isValidString(data.projectDescription, 1, 5000) &&
         data.status in ['New', 'In Review', 'Quoted', 'In Progress', 'Completed', 'Archived'] &&
         (!('adminNotes' in data) || isValidString(data.adminNotes, 0, 3000)) &&
+        (!('customerUid' in data) || isValidId(data.customerUid)) &&
         isValidString(data.createdAt, 1, 64);
     }
 
@@ -192,7 +193,7 @@ service cloud.firestore {
         'customerName', 'customerEmail', 'customerPhone', 'customerCountry',
         'licenseType', 'preferredPaymentMethod', 'customizationAddons', 'customerNotes',
         'orderStatus', 'paymentStatus', 'deliveryStatus', 'deliveryPackageNotes',
-        'downloadLink', 'createdAt', 'updatedAt'
+        'downloadLink', 'customerUid', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
@@ -215,6 +216,7 @@ service cloud.firestore {
         data.deliveryStatus in ['Preparing Package', 'Delivered', 'On Hold'] &&
         (!('deliveryPackageNotes' in data) || isValidString(data.deliveryPackageNotes, 0, 2000)) &&
         (!('downloadLink' in data) || isValidString(data.downloadLink, 0, 2000)) &&
+        (!('customerUid' in data) || isValidId(data.customerUid)) &&
         isValidString(data.createdAt, 1, 64) &&
         (!('updatedAt' in data) || isValidString(data.updatedAt, 0, 64));
     }
@@ -300,6 +302,22 @@ service cloud.firestore {
         isValidString(data.updatedAt, 1, 64);
     }
 
+    function isValidCustomerProfile(data, userId) {
+      let requiredKeys = ['uid', 'email', 'displayName', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['uid', 'email', 'displayName', 'photoURL', 'phone', 'country', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 200) &&
+        isValidString(data.displayName, 1, 200) &&
+        (!('photoURL' in data) || isValidString(data.photoURL, 0, 1500)) &&
+        (!('phone' in data) || isValidString(data.phone, 0, 50)) &&
+        (!('country' in data) || isValidString(data.country, 0, 100)) &&
+        isValidString(data.createdAt, 1, 64) &&
+        isValidString(data.updatedAt, 1, 64);
+    }
+
     // ---------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------
@@ -379,12 +397,17 @@ service cloud.firestore {
 
     // Custom inquiries & direct messages (contains PII)
     match /inquiries/{inquiryId} {
-      allow get: if isValidId(inquiryId) && isOwner();
-      allow list: if isOwner();
+      allow get: if isValidId(inquiryId) && (
+        isOwner() ||
+        (isSignedIn() && resource.data.customerUid == request.auth.uid)
+      );
+      allow list: if isOwner() ||
+        (isSignedIn() && resource.data.customerUid == request.auth.uid);
       allow create: if isValidId(inquiryId) &&
         isValidInquiry(incoming(), inquiryId) &&
         incoming().status == 'New' &&
-        (!('adminNotes' in incoming()) || incoming().adminNotes == '');
+        (!('adminNotes' in incoming()) || incoming().adminNotes == '') &&
+        (!('customerUid' in incoming()) || (isSignedIn() && incoming().customerUid == request.auth.uid));
       allow update: if isValidId(inquiryId) &&
         isOwner() &&
         isValidInquiry(incoming(), inquiryId) &&
@@ -393,10 +416,14 @@ service cloud.firestore {
       allow delete: if isValidId(inquiryId) && isOwner();
     }
 
-    // Purchase orders (contains customer PII - Owner read/update/delete only)
+    // Purchase orders (contains customer PII - Owner or owning customer UID read access)
     match /orders/{orderNumber} {
-      allow get: if isValidId(orderNumber) && isOwner();
-      allow list: if isOwner();
+      allow get: if isValidId(orderNumber) && (
+        isOwner() ||
+        (isSignedIn() && resource.data.customerUid == request.auth.uid)
+      );
+      allow list: if isOwner() ||
+        (isSignedIn() && resource.data.customerUid == request.auth.uid);
       allow create: if isValidId(orderNumber) &&
         isValidOrder(incoming(), orderNumber) &&
         (!('orderStatus' in incoming()) || incoming().orderStatus == 'Pending') &&
@@ -404,6 +431,7 @@ service cloud.firestore {
         incoming().deliveryStatus == 'Preparing Package' &&
         !('downloadLink' in incoming()) &&
         !('deliveryPackageNotes' in incoming()) &&
+        (!('customerUid' in incoming()) || (isSignedIn() && incoming().customerUid == request.auth.uid)) &&
         existsAfter(/databases/$(database)/documents/orderStatuses/$(orderNumber));
       allow update: if isValidId(orderNumber) &&
         isOwner() &&
@@ -483,6 +511,27 @@ service cloud.firestore {
         isOwner() ||
         (isVerifiedUser() && resource != null && resource.data.email == request.auth.token.email.lower())
       );
+    }
+
+    // Customer Profiles (authenticated customer reads/writes own profile; Owner reads/deletes)
+    match /customers/{userId} {
+      allow get: if isValidId(userId) && (
+        isOwner() ||
+        (isSignedIn() && request.auth.uid == userId)
+      );
+      allow list: if isOwner();
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidCustomerProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email.lower();
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidCustomerProfile(incoming(), userId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email;
+      allow delete: if isValidId(userId) && isOwner();
     }
   }
 }

@@ -646,11 +646,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   ) => {
     setUpdatingOrderNumber(orderNumber);
     try {
+      const targetOrder = orders.find((o) => o.orderNumber === orderNumber);
       await firestoreService.updateOrder(orderNumber, updates);
       const updatedAt = new Date().toISOString();
       setOrders((prev) =>
         prev.map((o) => (o.orderNumber === orderNumber ? { ...o, ...updates, updatedAt } : o))
       );
+      if (targetOrder && (targetOrder.customerUid || targetOrder.customerEmail)) {
+        safeFetchJson('/api/admin/notify-customer-order', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            uid: targetOrder.customerUid,
+            email: targetOrder.customerEmail,
+            orderNumber,
+            websiteTitle: targetOrder.websiteTitle,
+            orderStatus: updates.orderStatus || targetOrder.orderStatus || 'Updated'
+          })
+        }).catch(() => {});
+      }
       showNotification(`Order ${orderNumber} updated in real time.`);
     } catch (err: any) {
       showNotification('Update order error: ' + (err.message || 'Error'));

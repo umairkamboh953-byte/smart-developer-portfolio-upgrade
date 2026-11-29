@@ -91,6 +91,7 @@
         "projectDescription": { "type": "string", "minLength": 1, "maxLength": 5000 },
         "status": { "type": "string", "enum": ["New", "In Review", "Quoted", "In Progress", "Completed", "Archived"] },
         "adminNotes": { "type": "string", "maxLength": 3000 },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "fullName", "email", "projectDescription", "status", "createdAt"]
@@ -118,6 +119,7 @@
         "deliveryStatus": { "type": "string", "enum": ["Preparing Package", "Delivered", "On Hold"] },
         "deliveryPackageNotes": { "type": "string", "maxLength": 2000 },
         "downloadLink": { "type": "string", "maxLength": 2000 },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -201,6 +203,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "email", "endpoint", "updatedAt"]
+    },
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Authenticated customer profile tied to Firebase Google Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 1500 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "country": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -230,7 +248,7 @@
     },
     "/orders/{orderNumber}": {
       "schema": { "$ref": "#/entities/PurchaseOrder" },
-      "description": "Purchase orders with customer details (Owner access only for reads)"
+      "description": "Purchase orders with customer details (Owner or owning customer UID access)"
     },
     "/orderStatuses/{orderNumber}": {
       "schema": { "$ref": "#/entities/OrderPublicStatus" },
@@ -247,6 +265,10 @@
     "/pushSubscriptions/{subId}": {
       "schema": { "$ref": "#/entities/PushSubscriptionRecord" },
       "description": "Registered Web Push subscription endpoints per authorized admin account"
+    },
+    "/customers/{userId}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Customer profiles keyed by Google Auth UID"
     }
   }
 }

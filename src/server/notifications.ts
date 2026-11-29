@@ -14,6 +14,8 @@ export const DEFAULT_ADMIN_NOTIFICATION_EMAIL =
 interface StoredSubscription {
   id: string;
   email: string;
+  uid?: string;
+  role: 'admin' | 'customer';
   deviceLabel: string;
   subscription: PushSubscription;
   updatedAt: string;
@@ -85,13 +87,21 @@ export const pushNotificationService = {
     return vapidKeys.publicKey;
   },
 
-  saveSubscription(email: string, subscription: PushSubscription, deviceLabel = 'Mobile / Desktop'): StoredSubscription {
+  saveSubscription(
+    email: string,
+    subscription: PushSubscription,
+    deviceLabel = 'Mobile / Desktop',
+    role: 'admin' | 'customer' = 'admin',
+    uid?: string
+  ): StoredSubscription {
     const cleanEmail = email.toLowerCase().trim();
     const subs = readSubscriptions();
     const existingIdx = subs.findIndex((s) => s.subscription?.endpoint === subscription.endpoint);
     const record: StoredSubscription = {
       id: existingIdx !== -1 ? subs[existingIdx].id : `sub_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       email: cleanEmail,
+      ...(uid ? { uid: String(uid).trim().slice(0, 128) } : {}),
+      role,
       deviceLabel: String(deviceLabel || 'Mobile / Desktop').slice(0, 120),
       subscription,
       updatedAt: new Date().toISOString(),
@@ -136,7 +146,8 @@ export const pushNotificationService = {
     tag?: string;
     targetEmail?: string;
   }): Promise<{ sent: number; total: number; removedExpired: number }> {
-    const subs = readSubscriptions();
+    const allSubs = readSubscriptions();
+    const subs = allSubs.filter((s) => s.role !== 'customer');
     if (subs.length === 0) {
       return { sent: 0, total: 0, removedExpired: 0 };
     }
@@ -168,11 +179,66 @@ export const pushNotificationService = {
     );
 
     if (expiredEndpoints.size > 0) {
-      const remaining = subs.filter((s) => !expiredEndpoints.has(s.subscription.endpoint));
+      const remaining = allSubs.filter((s) => !expiredEndpoints.has(s.subscription.endpoint));
       writeSubscriptions(remaining);
     }
 
     return { sent, total: subs.length, removedExpired: expiredEndpoints.size };
+  },
+
+  async sendPushToCustomer(payload: {
+    uid?: string;
+    email?: string;
+    title: string;
+    body: string;
+    url?: string;
+    tag?: string;
+  }): Promise<{ sent: number; total: number; removedExpired: number }> {
+    const allSubs = readSubscriptions();
+    const cleanUid = payload.uid?.trim();
+    const cleanEmail = payload.email?.toLowerCase().trim();
+
+    const targets = allSubs.filter((s) => {
+      if (cleanUid && s.uid && s.uid === cleanUid) return true;
+      if (cleanEmail && s.email && s.email === cleanEmail) return true;
+      return false;
+    });
+
+    if (targets.length === 0) {
+      return { sent: 0, total: 0, removedExpired: 0 };
+    }
+
+    const message = JSON.stringify({
+      title: payload.title,
+      body: payload.body,
+      url: payload.url || '/',
+      tag: payload.tag || `elvora-customer-${Date.now()}`,
+    });
+
+    let sent = 0;
+    const expiredEndpoints = new Set<string>();
+
+    await Promise.all(
+      targets.map(async (entry) => {
+        try {
+          await webpush.sendNotification(entry.subscription, message);
+          sent += 1;
+        } catch (err: any) {
+          if (err?.statusCode === 404 || err?.statusCode === 410) {
+            expiredEndpoints.add(entry.subscription.endpoint);
+          } else {
+            console.warn('Customer Web Push send error:', err?.message || err);
+          }
+        }
+      })
+    );
+
+    if (expiredEndpoints.size > 0) {
+      const remaining = allSubs.filter((s) => !expiredEndpoints.has(s.subscription.endpoint));
+      writeSubscriptions(remaining);
+    }
+
+    return { sent, total: targets.length, removedExpired: expiredEndpoints.size };
   },
 
   async sendEmailAlert(payload: {

@@ -32,7 +32,7 @@ export async function showBrowserNotification(params: {
     tag: params.tag || `elvora-${Date.now()}`,
     renotify: true,
     vibrate: [200, 100, 200],
-    data: { url: params.url || '/admin' },
+    data: { url: params.url || '/' },
   };
 
   try {
@@ -203,4 +203,107 @@ export async function sendTestPushAndEmail(
   });
 
   return res.ok ? res.data : null;
+}
+
+export function getNotificationPermissionState(): 'unsupported' | NotificationPermission {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+export async function subscribeUserToNotifications(params?: {
+  uid?: string;
+  email?: string;
+  silentSyncOnly?: boolean;
+}): Promise<{
+  permission: NotificationPermission;
+  subscribedToPushManager: boolean;
+  backendSynced: boolean;
+}> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    throw new Error('This browser does not support notifications.');
+  }
+
+  let permission = Notification.permission;
+  if (!params?.silentSyncOnly && permission === 'default') {
+    permission = await Notification.requestPermission();
+  }
+
+  if (permission !== 'granted') {
+    throw new Error('Notification permission was not granted. Please enable notifications in browser settings.');
+  }
+
+  let subscribedToPushManager = false;
+  let backendSynced = false;
+
+  if ('serviceWorker' in navigator && 'PushManager' in window) {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+
+      const keyRes = await safeFetchJson<{ success: boolean; publicKey?: string }>('/api/push/vapid-public-key');
+      if (!subscription && keyRes.ok && keyRes.data?.publicKey) {
+        const applicationServerKey = urlBase64ToUint8Array(keyRes.data.publicKey);
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as BufferSource,
+        });
+      }
+
+      if (subscription) {
+        subscribedToPushManager = true;
+        const subRes = await safeFetchJson<{ success: boolean }>('/api/push/user-subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            subscription: subscription.toJSON(),
+            deviceLabel: getDeviceLabel(),
+            uid: params?.uid || undefined,
+            email: params?.email || undefined,
+          }),
+        });
+        backendSynced = subRes.ok;
+      }
+    } catch (err) {
+      console.warn('User Web Push subscription note:', err);
+    }
+  }
+
+  localStorage.setItem('elvora_user_notifications_enabled', 'true');
+
+  if (!params?.silentSyncOnly) {
+    await showBrowserNotification({
+      title: 'Elvora Vision Alerts Enabled',
+      body: 'You will now receive live updates on your orders and new website releases.',
+      tag: `elvora-user-welcome-${Date.now()}`,
+      url: '/',
+    });
+  }
+
+  return {
+    permission,
+    subscribedToPushManager,
+    backendSynced,
+  };
+}
+
+export async function disableUserNotifications(): Promise<void> {
+  localStorage.removeItem('elvora_user_notifications_enabled');
+  if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await safeFetchJson('/api/push/user-unsubscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+        }).catch(() => {});
+        await subscription.unsubscribe().catch(() => {});
+      }
+    } catch {
+      // ignore unsubscribe errors
+    }
+  }
 }

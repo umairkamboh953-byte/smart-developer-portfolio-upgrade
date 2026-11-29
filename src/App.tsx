@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, PurchaseOrder } from './types';
+import React, { useState, useEffect, useRef } from 'react';
+import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus } from './types';
 import { Navbar } from './components/Navbar';
 import { HeroShowcase } from './components/HeroShowcase';
 import { StatsSection } from './components/StatsSection';
@@ -18,6 +18,8 @@ import { AboutSection } from './components/AboutSection';
 import { LiveDemoModal } from './components/LiveDemoModal';
 import { PurchaseOrderModal } from './components/PurchaseOrderModal';
 import { OrderStatusModal } from './components/OrderStatusModal';
+import { CustomerAccountModal } from './components/CustomerAccountModal';
+import { NotificationPromptBanner } from './components/NotificationPromptBanner';
 import { FloatingChatbot } from './components/FloatingChatbot';
 import { PolicyModal } from './components/PolicyModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -25,7 +27,12 @@ import { AdminLoginPage } from './admin/AdminLoginPage';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { storageService, INITIAL_PUBLIC_SETTINGS } from './utils/storage';
-import { firestoreService } from './utils/firestoreService';
+import { firestoreService, resolveOrderStatus } from './utils/firestoreService';
+import {
+  getNotificationPermissionState,
+  subscribeUserToNotifications,
+  showBrowserNotification
+} from './utils/notifications';
 import { auth, isOwnerEmail } from './firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { safeFetchJson } from './utils/api';
@@ -70,11 +77,18 @@ export default function App() {
   const [activeDemoListing, setActiveDemoListing] = useState<WebsiteListing | null>(null);
   const [activePurchaseListing, setActivePurchaseListing] = useState<WebsiteListing | null>(null);
   const [orderStatusOpen, setOrderStatusOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [activePolicy, setActivePolicy] = useState<'terms' | 'privacy' | 'refund' | null>(null);
 
-  // Admin Auth State (Backed by Firebase Auth)
+  // Firebase Auth State (Shared across Customer Account & Admin Portal)
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<'unsupported' | NotificationPermission>(() =>
+    getNotificationPermissionState()
+  );
+  const lastKnownOrderStatusRef = useRef<Record<string, OrderStatus>>({});
+  const ordersInitializedRef = useRef(false);
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem('smart_developer_admin_token') || null;
   });
@@ -146,10 +160,19 @@ export default function App() {
     };
   }, []);
 
-  // Synchronize Firebase Auth state for admin portal
+  // Synchronize Firebase Auth state for Customer Account & Admin Portal
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      if (user) {
+        firestoreService
+          .upsertCustomerProfile(user)
+          .then((profile) => setCustomerProfile(profile))
+          .catch(() => {});
+      } else {
+        setCustomerProfile(null);
+      }
+
       if (user?.email) {
         const cleanEmail = user.email.toLowerCase().trim();
         const owner = isOwnerEmail(cleanEmail);
@@ -168,6 +191,72 @@ export default function App() {
     });
     return () => unsubAuth();
   }, []);
+
+  // Real-time customer order status notifications while signed in & alerts enabled
+  useEffect(() => {
+    ordersInitializedRef.current = false;
+    lastKnownOrderStatusRef.current = {};
+
+    if (!firebaseUser?.uid || currentPath.startsWith('/admin')) {
+      return;
+    }
+
+    const unsub = firestoreService.subscribeCustomerOrders(
+      firebaseUser.uid,
+      (orders) => {
+        if (!ordersInitializedRef.current) {
+          const initialMap: Record<string, OrderStatus> = {};
+          orders.forEach((o) => {
+            initialMap[o.orderNumber] = resolveOrderStatus(o);
+          });
+          lastKnownOrderStatusRef.current = initialMap;
+          ordersInitializedRef.current = true;
+          return;
+        }
+
+        orders.forEach((order) => {
+          const nextStatus = resolveOrderStatus(order);
+          const prevStatus = lastKnownOrderStatusRef.current[order.orderNumber];
+          if (prevStatus && prevStatus !== nextStatus) {
+            showBrowserNotification({
+              title: `Order ${order.orderNumber}: ${nextStatus}`,
+              body: `Your website package "${order.websiteTitle}" moved from ${prevStatus} to ${nextStatus}.`,
+              tag: `elvora-order-${order.orderNumber}-${nextStatus}`,
+              url: '/'
+            }).catch(() => {});
+          }
+          lastKnownOrderStatusRef.current[order.orderNumber] = nextStatus;
+        });
+      }
+    );
+
+    return () => unsub();
+  }, [firebaseUser?.uid, currentPath]);
+
+  const handleEnableNotificationsFromMenu = async () => {
+    try {
+      const res = await subscribeUserToNotifications({
+        uid: firebaseUser?.uid,
+        email: firebaseUser?.email || undefined
+      });
+      setNotificationPermission(res.permission);
+    } catch {
+      setNotificationPermission(getNotificationPermissionState());
+    }
+  };
+
+  const handleCustomerSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch {
+      // ignore signOut errors
+    }
+    localStorage.removeItem('smart_developer_admin_token');
+    localStorage.removeItem('smart_developer_admin_email');
+    localStorage.removeItem('smart_developer_admin_role');
+    setAdminToken(null);
+    setCustomerProfile(null);
+  };
 
   // Check Express backend admin token validity if available
   useEffect(() => {
@@ -297,6 +386,11 @@ export default function App() {
         onCurrencyChange={handleCurrencyChange}
         onOpenOrderStatus={() => setOrderStatusOpen(true)}
         onOpenAdminLogin={() => navigateToPath('/admin/login')}
+        customerUser={firebaseUser}
+        customerProfile={customerProfile}
+        onOpenAccount={() => setAccountModalOpen(true)}
+        notificationPermission={notificationPermission}
+        onEnableNotifications={handleEnableNotificationsFromMenu}
       />
 
       {/* Main Content Area */}
@@ -402,6 +496,9 @@ export default function App() {
             {currentView === 'custom' && (
               <CustomOrderForm
                 onExploreMarketplace={() => navigateTo('marketplace')}
+                customerUser={firebaseUser}
+                customerProfile={customerProfile}
+                onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
               />
             )}
 
@@ -450,7 +547,13 @@ export default function App() {
       {/* Floating Cute Robot AI Chatbot (Anchored at Bottom-Left in place of WhatsApp) */}
       <FloatingChatbot
         settings={settings}
-        hideWhenModalOpen={Boolean(activeDemoListing || activePurchaseListing || orderStatusOpen || activePolicy)}
+        hideWhenModalOpen={Boolean(
+          activeDemoListing ||
+            activePurchaseListing ||
+            orderStatusOpen ||
+            accountModalOpen ||
+            activePolicy
+        )}
       />
 
       {/* Live Demo Modal Viewer */}
@@ -475,8 +578,38 @@ export default function App() {
           onOrderCreated={() => {
             fetchPublicData();
           }}
+          customerUser={firebaseUser}
+          customerProfile={customerProfile}
+          onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
         />
       )}
+
+      {/* Customer Account Modal (Continue with Google, Profile & My Orders) */}
+      {accountModalOpen && (
+        <CustomerAccountModal
+          firebaseUser={firebaseUser}
+          customerProfile={customerProfile}
+          onClose={() => setAccountModalOpen(false)}
+          onProfileUpdated={(profile) => setCustomerProfile(profile)}
+          onSignOut={handleCustomerSignOut}
+          onOpenOrderTracker={() => setOrderStatusOpen(true)}
+          onNotificationPermissionChanged={(perm) => setNotificationPermission(perm)}
+        />
+      )}
+
+      {/* Website/App Launch Notification Opt-In Prompt */}
+      <NotificationPromptBanner
+        uid={firebaseUser?.uid}
+        email={firebaseUser?.email || undefined}
+        hideWhenModalOpen={Boolean(
+          activeDemoListing ||
+            activePurchaseListing ||
+            orderStatusOpen ||
+            accountModalOpen ||
+            activePolicy
+        )}
+        onPermissionChanged={(perm) => setNotificationPermission(perm)}
+      />
 
       {/* Order Status Checker Modal */}
       {orderStatusOpen && (

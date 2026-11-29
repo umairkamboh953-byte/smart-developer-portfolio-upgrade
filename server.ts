@@ -703,11 +703,69 @@ app.post('/api/push/subscribe', requireAdmin, (req: Request, res: Response) => {
     const saved = pushNotificationService.saveSubscription(
       adminUser?.email || DEFAULT_ADMIN_NOTIFICATION_EMAIL,
       subscription,
-      deviceLabel
+      deviceLabel,
+      'admin'
     );
     res.json({ success: true, subscriptionId: saved.id });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to save push subscription.' });
+  }
+});
+
+app.post('/api/push/user-subscribe', (req: Request, res: Response) => {
+  try {
+    const { subscription, deviceLabel, uid, email } = req.body || {};
+    if (!subscription || !subscription.endpoint) {
+      res.status(400).json({ error: 'Valid PushSubscription object is required.' });
+      return;
+    }
+    const cleanEmail = email ? String(email).toLowerCase().trim().slice(0, 200) : 'visitor@elvoravision.app';
+    const cleanUid = uid ? String(uid).trim().slice(0, 128) : undefined;
+    const saved = pushNotificationService.saveSubscription(
+      cleanEmail,
+      subscription,
+      deviceLabel,
+      'customer',
+      cleanUid
+    );
+    res.json({ success: true, subscriptionId: saved.id });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to save user push subscription.' });
+  }
+});
+
+app.post('/api/push/user-unsubscribe', (req: Request, res: Response) => {
+  try {
+    const { endpoint } = req.body || {};
+    if (!endpoint) {
+      res.status(400).json({ error: 'Subscription endpoint is required.' });
+      return;
+    }
+    const removed = pushNotificationService.removeSubscription(String(endpoint));
+    res.json({ success: true, removed });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to remove push subscription.' });
+  }
+});
+
+app.post('/api/admin/notify-customer-order', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { uid, email, orderNumber, websiteTitle, orderStatus } = req.body || {};
+    if (!uid && !email) {
+      res.json({ success: true, push: { sent: 0, total: 0, removedExpired: 0 } });
+      return;
+    }
+    const push = await pushNotificationService.sendPushToCustomer({
+      uid: uid ? String(uid) : undefined,
+      email: email ? String(email) : undefined,
+      title: `Order ${String(orderNumber || '')}: ${String(orderStatus || 'Updated')}`,
+      body: `Your package "${String(websiteTitle || 'Website Order')}" is now ${String(orderStatus || 'updated')}.`,
+      url: '/',
+      tag: `elvora-order-${String(orderNumber || Date.now())}`,
+    });
+    res.json({ success: true, push });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to notify customer.' });
   }
 });
 

@@ -6,10 +6,10 @@
    - Owners (`smartdeveloper125@gmail.com`, `umairkamboh953@gmail.com`, `elvoravision@gmail.com`) require `request.auth != null && request.auth.token.email_verified == true`.
    - Invited Team Members require a matching verified email document in `/teamMembers/{memberId}` and are strictly blocked from all `delete` operations and from managing `/teamMembers`, `/orders`, `/inquiries`, `/activityLogs`, and `/settings`.
 3. **PII Isolation**:
-   - `/orders/{orderNumber}`, `/inquiries/{inquiryId}`, `/settings/notifications`, and `/pushSubscriptions/{subId}` contain PII or private admin metadata and can ONLY be read/listed by verified Owners (or own push subscription document).
+   - `/orders/{orderNumber}`, `/inquiries/{inquiryId}`, `/customers/{userId}`, `/settings/notifications`, and `/pushSubscriptions/{subId}` contain PII or private metadata. Verified Owners can manage orders/inquiries/customers; authenticated Google customers can only read/list orders and inquiries where `customerUid == request.auth.uid` and only read/write their own `/customers/{request.auth.uid}` profile.
    - Public order tracking uses `/orderStatuses/{orderNumber}` which omits customer PII and forbids `list` queries (`allow list: if false`).
    - `/activityLogs/{activityId}` stores sanitized, non-PII summaries readable only by verified Owners, with `read == false` enforced on creation.
-   - Public `create` on `/orders/{orderNumber}` requires an atomic synchronous `orderStatuses/{orderNumber}` creation (`existsAfter`) and strict initial status (`orderStatus == 'Pending'`, `paymentStatus == 'Pending Verification'`, `deliveryStatus == 'Preparing Package'`).
+   - Public `create` on `/orders/{orderNumber}` requires an atomic synchronous `orderStatuses/{orderNumber}` creation (`existsAfter`) and strict initial status (`orderStatus == 'Pending'`, `paymentStatus == 'Pending Verification'`, `deliveryStatus == 'Preparing Package'`). If `customerUid` is attached, it must match `request.auth.uid`.
 4. **No O(n) Lookups in `list` Rules**: `allow list` never invokes `get()` or `exists()`.
 5. **Strict Schema & Bounds**: Every write validates `isValidId()` and `isValid[Entity](incoming())` with strict `keys().hasAll(...)`, `keys().hasOnly(...)`, type checks, and string/array length limits.
 

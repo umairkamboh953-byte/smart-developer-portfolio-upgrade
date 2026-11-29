@@ -50,6 +50,7 @@ export interface CustomInquiry {
   projectDescription: string;
   status: 'New' | 'In Review' | 'Quoted' | 'In Progress' | 'Completed' | 'Archived';
   adminNotes: string;
+  customerUid?: string;
   createdAt: string;
 }
 
@@ -74,8 +75,20 @@ export interface PurchaseOrder {
   deliveryStatus: 'Preparing Package' | 'Delivered' | 'On Hold';
   deliveryPackageNotes?: string;
   downloadLink?: string;
+  customerUid?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface CustomerProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  phone?: string;
+  country?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PublicSettings {
