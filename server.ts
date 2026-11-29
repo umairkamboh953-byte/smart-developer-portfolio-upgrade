@@ -20,7 +20,15 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/assets', express.static(path.resolve(__dirname, 'public/assets')));
 app.use('/src/assets/images', express.static(path.resolve(__dirname, 'public/assets/images')));
 app.use('/data/uploads', express.static(path.resolve(__dirname, 'data/uploads')));
-app.use(express.static(path.resolve(__dirname, 'public')));
+app.use(
+  express.static(path.resolve(__dirname, 'public'), {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.webmanifest')) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      }
+    },
+  })
+);
 
 // Auth middleware for Admin API
 const requireAdmin = (req: Request, res: Response, next: NextFunction): void => {
@@ -667,7 +675,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          } else if (filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
     });

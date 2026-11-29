@@ -3,6 +3,7 @@ import { CurrencyCode } from '../types';
 import { CURRENCIES } from '../utils/currency';
 import { Globe, Menu, X, ArrowUpRight, Search, FileCheck, Lock } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   currentView: string;
@@ -130,6 +131,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </select>
           </div>
 
+          {/* In-App PWA Install Button (only visible when installable / iOS) */}
+          <PWAInstallButton variant="navbar" />
+
           {/* Primary Action Button */}
           <button
             onClick={() => handleLinkClick('marketplace')}
@@ -256,6 +260,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Action Tools Section Inside Drawer */}
           <div className="pt-3 border-t border-white/10 space-y-2.5">
+            {/* In-App PWA Install Button for Android/iOS */}
+            <PWAInstallButton
+              variant="drawer"
+              onActionComplete={() => setMobileMenuOpen(false)}
+            />
+
             {/* Order Status Checker Button */}
             <button
               onClick={() => {

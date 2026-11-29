@@ -20,6 +20,7 @@ import { PurchaseOrderModal } from './components/PurchaseOrderModal';
 import { OrderStatusModal } from './components/OrderStatusModal';
 import { FloatingChatbot } from './components/FloatingChatbot';
 import { PolicyModal } from './components/PolicyModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AdminLoginPage } from './admin/AdminLoginPage';
 import { AdminDashboard } from './admin/AdminDashboard';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -487,6 +488,9 @@ export default function App() {
         type={activePolicy}
         onClose={() => setActivePolicy(null)}
       />
+
+      {/* Non-intrusive Offline Mode Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }
