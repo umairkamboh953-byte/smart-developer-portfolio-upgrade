@@ -12,6 +12,26 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+async function getActiveServiceWorkerRegistration(
+  timeoutMs = 1500
+): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return null;
+  }
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (!existing) {
+      return null;
+    }
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => globalThis.setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+  } catch {
+    return null;
+  }
+}
+
 export async function showBrowserNotification(params: {
   title: string;
   body: string;
@@ -36,12 +56,10 @@ export async function showBrowserNotification(params: {
   };
 
   try {
-    if ('serviceWorker' in navigator) {
-      const registration = await navigator.serviceWorker.ready;
-      if (registration && typeof registration.showNotification === 'function') {
-        await registration.showNotification(params.title, options);
-        return true;
-      }
+    const registration = await getActiveServiceWorkerRegistration();
+    if (registration && typeof registration.showNotification === 'function') {
+      await registration.showNotification(params.title, options);
+      return true;
     }
     new Notification(params.title, options);
     return true;
@@ -106,35 +124,37 @@ export async function subscribeDeviceToWebPush(
 
   if ('serviceWorker' in navigator && 'PushManager' in window) {
     try {
-      const registration = await navigator.serviceWorker.ready;
-      let subscription = await registration.pushManager.getSubscription();
+      const registration = await getActiveServiceWorkerRegistration();
+      if (registration) {
+        let subscription = await registration.pushManager.getSubscription();
 
-      const keyRes = await safeFetchJson<{ success: boolean; publicKey?: string }>('/api/push/vapid-public-key');
-      if (!subscription && keyRes.ok && keyRes.data?.publicKey) {
-        const applicationServerKey = urlBase64ToUint8Array(keyRes.data.publicKey);
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKey as BufferSource,
-        });
-      }
-
-      if (subscription) {
-        subscribedToPushManager = true;
-        endpoint = subscription.endpoint;
-        const resolvedToken = await resolveBackendAdminToken(email, adminToken);
-        if (resolvedToken) {
-          const subRes = await safeFetchJson<{ success: boolean }>('/api/push/subscribe', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${resolvedToken}`,
-            },
-            body: JSON.stringify({
-              subscription: subscription.toJSON(),
-              deviceLabel: getDeviceLabel(),
-            }),
+        const keyRes = await safeFetchJson<{ success: boolean; publicKey?: string }>('/api/push/vapid-public-key');
+        if (!subscription && keyRes.ok && keyRes.data?.publicKey) {
+          const applicationServerKey = urlBase64ToUint8Array(keyRes.data.publicKey);
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey as BufferSource,
           });
-          backendSynced = subRes.ok;
+        }
+
+        if (subscription) {
+          subscribedToPushManager = true;
+          endpoint = subscription.endpoint;
+          const resolvedToken = await resolveBackendAdminToken(email, adminToken);
+          if (resolvedToken) {
+            const subRes = await safeFetchJson<{ success: boolean }>('/api/push/subscribe', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${resolvedToken}`,
+              },
+              body: JSON.stringify({
+                subscription: subscription.toJSON(),
+                deviceLabel: getDeviceLabel(),
+              }),
+            });
+            backendSynced = subRes.ok;
+          }
         }
       }
     } catch (err) {
@@ -239,31 +259,33 @@ export async function subscribeUserToNotifications(params?: {
 
   if ('serviceWorker' in navigator && 'PushManager' in window) {
     try {
-      const registration = await navigator.serviceWorker.ready;
-      let subscription = await registration.pushManager.getSubscription();
+      const registration = await getActiveServiceWorkerRegistration();
+      if (registration) {
+        let subscription = await registration.pushManager.getSubscription();
 
-      const keyRes = await safeFetchJson<{ success: boolean; publicKey?: string }>('/api/push/vapid-public-key');
-      if (!subscription && keyRes.ok && keyRes.data?.publicKey) {
-        const applicationServerKey = urlBase64ToUint8Array(keyRes.data.publicKey);
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKey as BufferSource,
-        });
-      }
+        const keyRes = await safeFetchJson<{ success: boolean; publicKey?: string }>('/api/push/vapid-public-key');
+        if (!subscription && keyRes.ok && keyRes.data?.publicKey) {
+          const applicationServerKey = urlBase64ToUint8Array(keyRes.data.publicKey);
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey as BufferSource,
+          });
+        }
 
-      if (subscription) {
-        subscribedToPushManager = true;
-        const subRes = await safeFetchJson<{ success: boolean }>('/api/push/user-subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            subscription: subscription.toJSON(),
-            deviceLabel: getDeviceLabel(),
-            uid: params?.uid || undefined,
-            email: params?.email || undefined,
-          }),
-        });
-        backendSynced = subRes.ok;
+        if (subscription) {
+          subscribedToPushManager = true;
+          const subRes = await safeFetchJson<{ success: boolean }>('/api/push/user-subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              subscription: subscription.toJSON(),
+              deviceLabel: getDeviceLabel(),
+              uid: params?.uid || undefined,
+              email: params?.email || undefined,
+            }),
+          });
+          backendSynced = subRes.ok;
+        }
       }
     } catch (err) {
       console.warn('User Web Push subscription note:', err);
@@ -292,8 +314,8 @@ export async function disableUserNotifications(): Promise<void> {
   localStorage.removeItem('elvora_user_notifications_enabled');
   if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
     try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.getSubscription();
+      const registration = await getActiveServiceWorkerRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {
         await safeFetchJson('/api/push/user-unsubscribe', {
           method: 'POST',

@@ -18,8 +18,13 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', className = '
       className={`${SIZE_CLASSES[size]} rounded-xl overflow-hidden bg-black border border-cyan-400/50 shadow-lg shadow-cyan-500/20 shrink-0 relative flex items-center justify-center p-0.5 ${className}`}
     >
       <img
-        src="/assets/aistudio/image_4dad9446.png?v=3"
+        src="/assets/images/elvora-logo-128.webp"
+        srcSet="/assets/images/elvora-logo-128.webp 128w, /assets/images/elvora-logo-256.webp 256w"
+        sizes="(max-width: 640px) 48px, 128px"
         alt="Elvora Vision Logo"
+        width={128}
+        height={134}
+        decoding="async"
         className="w-full h-full object-contain object-center select-none pointer-events-none"
       />
     </div>

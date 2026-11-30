@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { WebsiteListing, CurrencyCode } from '../types';
 import { WebsiteCard } from './WebsiteCard';
-import { Search, Filter, SlidersHorizontal, ArrowUpDown, Sparkles, X } from 'lucide-react';
+import { Search, ArrowUpDown, X } from 'lucide-react';
 import { CATEGORIES_LIST } from './CategoriesSection';
 
 interface MarketplaceViewProps {
@@ -32,23 +32,38 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   // Available unique technologies
   const allTechs = useMemo(() => {
     const set = new Set<string>();
-    listings.forEach((l) => l.techStack.forEach((t) => set.add(t)));
-    return Array.from(set).slice(0, 8);
+    listings.forEach((l) => (l.techStack || []).forEach((t) => set.add(t)));
+    return Array.from(set).slice(0, 10);
   }, [listings]);
 
-  // Filter and sort logic
+  // Real-time filter (title, technology tags, category, description) and sort logic
   const filteredListings = useMemo(() => {
+    const terms = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+
     return listings
       .filter((l) => {
+        const techStack = l.techStack || [];
         if (selectedCategory && l.category !== selectedCategory) return false;
-        if (techFilter && !l.techStack.includes(techFilter)) return false;
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const matchTitle = l.title.toLowerCase().includes(q);
-          const matchDesc = l.shortDescription.toLowerCase().includes(q);
-          const matchTech = l.techStack.some((t) => t.toLowerCase().includes(q));
-          const matchCat = l.category.toLowerCase().includes(q);
-          if (!matchTitle && !matchDesc && !matchTech && !matchCat) return false;
+        if (techFilter && !techStack.includes(techFilter)) return false;
+
+        if (terms.length > 0) {
+          const titleText = (l.title || '').toLowerCase();
+          const descText = (l.shortDescription || '').toLowerCase();
+          const categoryText = (l.category || '').toLowerCase();
+          const techTags = techStack.map((t) => t.toLowerCase());
+
+          const matchesAllTerms = terms.every(
+            (term) =>
+              titleText.includes(term) ||
+              techTags.some((tag) => tag.includes(term)) ||
+              categoryText.includes(term) ||
+              descText.includes(term)
+          );
+          if (!matchesAllTerms) return false;
         }
         return true;
       })
@@ -68,6 +83,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
       });
   }, [listings, selectedCategory, techFilter, searchQuery, sortBy]);
+
+  const hasActiveFilters = Boolean(searchQuery.trim() || selectedCategory || techFilter);
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    onSelectCategory(null);
+    setTechFilter(null);
+  };
 
   return (
     <div className="py-8 sm:py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-10 animate-in fade-in duration-300">
@@ -95,18 +118,30 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       {/* Search, Category Filter & Sorting Toolbar */}
       <div className="space-y-3 sm:space-y-4 p-4 sm:p-5 rounded-2xl border border-white/10 bg-[#0c0f1d]">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          {/* Search Input */}
-          <div className="md:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          {/* Real-time Search Input */}
+          <div className="md:col-span-8 relative" role="search">
+            <label htmlFor="marketplace-search" className="sr-only">
+              Search websites by title or technology tags
+            </label>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="text"
-              placeholder="Search by keywords, tech (e.g. React, Stripe), or industry..."
+              id="marketplace-search"
+              type="search"
+              placeholder="Search by title or technology tags (e.g., React, Tailwind, SaaS)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) {
+                  setSearchQuery('');
+                }
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full min-h-[44px] pl-10 pr-10 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40 transition-colors [&::-webkit-search-cancel-button]:hidden"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
                 className="min-w-[40px] min-h-[40px] absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
                 aria-label="Clear search"
@@ -121,7 +156,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             <ArrowUpDown className="w-4 h-4 text-slate-400 shrink-0" />
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) => setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc' | 'newest')}
               className="w-full min-h-[44px] px-3 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
               aria-label="Sort websites"
             >
@@ -169,7 +204,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         {/* Secondary Tech Stack Filter if present */}
         {allTechs.length > 0 && (
           <div className="flex items-center gap-1.5 pt-1 text-[11px] text-slate-400 overflow-x-auto pb-1 scrollbar-none">
-            <span className="shrink-0 font-medium text-slate-500 mr-1">Tech filter:</span>
+            <span className="shrink-0 font-medium text-slate-400 mr-1">Tech tags:</span>
             {allTechs.map((t) => (
               <button
                 key={t}
@@ -177,7 +212,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 className={`min-h-[32px] px-2.5 py-1 rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center ${
                   techFilter === t
                     ? 'bg-indigo-600 text-white'
-                    : 'bg-[#141829] text-slate-400 hover:text-slate-200'
+                    : 'bg-[#141829] text-slate-300 hover:text-white'
                 }`}
               >
                 {t}
@@ -193,6 +228,32 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             )}
           </div>
         )}
+
+        {/* Live Match Counter & Quick Clear */}
+        <div
+          aria-live="polite"
+          className="pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400"
+        >
+          <span>
+            Showing <strong className="text-slate-200 font-semibold">{filteredListings.length}</strong> of{' '}
+            <strong className="text-slate-200 font-semibold">{listings.length}</strong>{' '}
+            {listings.length === 1 ? 'website' : 'websites'}
+            {searchQuery.trim() ? (
+              <>
+                {' '}matching <span className="text-blue-400 font-medium">&ldquo;{searchQuery.trim()}&rdquo;</span>
+              </>
+            ) : null}
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-xs font-medium text-blue-400 hover:text-blue-300 underline underline-offset-2 cursor-pointer"
+            >
+              Reset all filters
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Grid of Website Cards */}
@@ -204,15 +265,11 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
           <div className="space-y-1">
             <h3 className="text-base font-bold text-white">No websites match your filter</h3>
             <p className="text-xs text-slate-400">
-              Try adjusting your search terms or clearing the selected category.
+              Try searching a different title or technology tag, or clear your active filters.
             </p>
           </div>
           <button
-            onClick={() => {
-              setSearchQuery('');
-              onSelectCategory(null);
-              setTechFilter(null);
-            }}
+            onClick={resetAllFilters}
             className="min-h-[44px] px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors"
           >
             Reset Filters

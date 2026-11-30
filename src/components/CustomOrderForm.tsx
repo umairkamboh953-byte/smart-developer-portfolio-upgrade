@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { User, signInWithPopup } from 'firebase/auth';
-import { Send, CheckCircle2, AlertCircle, Loader2, ArrowRight, UserCheck } from 'lucide-react';
+import { Send, CheckCircle2, AlertCircle, Loader2, ArrowRight, UserCheck, BellRing } from 'lucide-react';
 import { CustomInquiry, CustomerProfile } from '../types';
 import { safeFetchJson } from '../utils/api';
 import { firestoreService } from '../utils/firestoreService';
 import { auth, googleProvider } from '../firebase';
+import { getNotificationPermissionState, subscribeUserToNotifications } from '../utils/notifications';
 
 interface CustomOrderFormProps {
   onSuccess?: (inquiry: CustomInquiry) => void;
@@ -90,6 +91,10 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedInquiry, setSubmittedInquiry] = useState<CustomInquiry | null>(null);
+  const [notifPerm, setNotifPerm] = useState<'unsupported' | NotificationPermission>(() =>
+    getNotificationPermissionState()
+  );
+  const [enablingNotif, setEnablingNotif] = useState(false);
 
   useEffect(() => {
     if (customerUser || customerProfile) {
@@ -229,6 +234,39 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
             <span className="text-emerald-400 font-medium">In Queue for Developer Review</span>
           </div>
         </div>
+
+        {notifPerm === 'default' && (
+          <div className="max-w-lg mx-auto p-3.5 rounded-2xl bg-blue-950/35 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left text-xs">
+            <div className="flex items-start gap-2.5">
+              <BellRing className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+              <span className="text-slate-300 leading-relaxed">
+                Want instant mobile notification bar alerts when our team reviews or quotes your inquiry?
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={enablingNotif}
+              onClick={async () => {
+                setEnablingNotif(true);
+                try {
+                  const res = await subscribeUserToNotifications({
+                    uid: customerUser?.uid,
+                    email: submittedInquiry.email || customerUser?.email || undefined
+                  });
+                  setNotifPerm(res.permission);
+                } catch {
+                  setNotifPerm(getNotificationPermissionState());
+                } finally {
+                  setEnablingNotif(false);
+                }
+              }}
+              className="min-h-[40px] px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              {enablingNotif ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+              <span>Enable Alerts</span>
+            </button>
+          </div>
+        )}
 
         <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
           <button

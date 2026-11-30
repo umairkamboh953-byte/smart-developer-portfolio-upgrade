@@ -30,7 +30,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const robotAvatarUrl = '/assets/aistudio/image_e01e36e6.png';
+  const robotAvatarUrl = '/assets/images/cute-robot-160.webp';
   const whatsappNumber = (settings.whatsappNumber || '+923098569707').replace(/[^0-9]/g, '');
 
   useEffect(() => {
@@ -51,35 +51,8 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
       setShowGreetingBubble(true);
     }, 2500);
 
-    // Actively purge any default blank Botpress launcher in Light DOM and ShadowRoots
-    const purgeBlankFab = () => {
-      document.querySelectorAll('.bpFabWrapper, .bpFab, [data-name="fab"], .bpFabContainer').forEach((el) => {
-        const h = el as HTMLElement;
-        h.style.setProperty('display', 'none', 'important');
-        h.style.setProperty('visibility', 'hidden', 'important');
-        h.style.setProperty('opacity', '0', 'important');
-        h.style.setProperty('pointer-events', 'none', 'important');
-      });
-
-      document.querySelectorAll('*').forEach((el) => {
-        if (el.shadowRoot) {
-          el.shadowRoot.querySelectorAll('.bpFabWrapper, .bpFab, [data-name="fab"], .bpFabContainer, .bpUnreadMessage').forEach((fab) => {
-            const h = fab as HTMLElement;
-            h.style.setProperty('display', 'none', 'important');
-            h.style.setProperty('visibility', 'hidden', 'important');
-            h.style.setProperty('opacity', '0', 'important');
-            h.style.setProperty('pointer-events', 'none', 'important');
-          });
-        }
-      });
-    };
-
-    purgeBlankFab();
-    const cleanerInterval = setInterval(purgeBlankFab, 150);
-
     return () => {
       clearTimeout(timer);
-      clearInterval(cleanerInterval);
     };
   }, []);
 
@@ -92,6 +65,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
   // Click handler for the Cute Robot floating button
   const handleBotClick = () => {
     setShowGreetingBubble(false);
+    (window as any).__loadElvoraBotpress?.();
 
     // 1. Try to open official Botpress Webchat first
     const bp = (window as any).botpress;
@@ -243,10 +217,13 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
           <img
             src={robotAvatarUrl}
             alt="Elvora Vision AI Assistant"
+            width={64}
+            height={64}
+            decoding="async"
             className="w-full h-full rounded-full object-cover object-top bg-[#050711] relative z-10 select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
             onError={(e) => {
-              // Fallback to cute robot JPG if custom asset fails
-              (e.currentTarget as HTMLImageElement).src = '/assets/images/cute-robot.jpg';
+              // Fallback to cute robot WebP if custom asset fails
+              (e.currentTarget as HTMLImageElement).src = '/assets/images/cute-robot-fallback-160.webp';
             }}
           />
 
@@ -272,6 +249,9 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({
                 <img
                   src={robotAvatarUrl}
                   alt="Elvora Vision Assistant"
+                  width={40}
+                  height={40}
+                  decoding="async"
                   className="w-10 h-10 rounded-full object-cover object-top bg-[#050711] border-2 border-cyan-400 shadow-md"
                 />
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#00ff87] border-2 border-[#111728]"></span>

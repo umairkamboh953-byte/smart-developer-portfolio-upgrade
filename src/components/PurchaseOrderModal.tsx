@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { User, signInWithPopup } from 'firebase/auth';
 import { WebsiteListing, CurrencyCode, PurchaseOrder, CustomerProfile } from '../types';
 import { formatPrice } from '../utils/currency';
-import { X, ShoppingBag, CheckCircle2, ShieldCheck, AlertCircle, Loader2, Copy, Check, UserCheck } from 'lucide-react';
+import { X, ShoppingBag, CheckCircle2, ShieldCheck, AlertCircle, Loader2, Copy, Check, UserCheck, BellRing } from 'lucide-react';
 import { safeFetchJson } from '../utils/api';
 import { firestoreService } from '../utils/firestoreService';
 import { auth, googleProvider } from '../firebase';
+import { getNotificationPermissionState, subscribeUserToNotifications } from '../utils/notifications';
 
 interface PurchaseOrderModalProps {
   listing: WebsiteListing;
@@ -72,6 +73,10 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<PurchaseOrder | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<'unsupported' | NotificationPermission>(() =>
+    getNotificationPermissionState()
+  );
+  const [enablingNotif, setEnablingNotif] = useState(false);
 
   useEffect(() => {
     if (customerUser || customerProfile) {
@@ -248,6 +253,36 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 As per our code distribution security policy, repository access and source code ZIP files are delivered immediately upon confirmation of the agreed payment transfer. You can track your status anytime with your reference number.
               </p>
             </div>
+
+            {notifPerm === 'default' && (
+              <div className="max-w-md mx-auto p-3.5 rounded-xl bg-blue-950/35 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left text-xs">
+                <span className="text-slate-300 leading-relaxed">
+                  Enable mobile bar alerts to get notified when payment &amp; download are ready.
+                </span>
+                <button
+                  type="button"
+                  disabled={enablingNotif}
+                  onClick={async () => {
+                    setEnablingNotif(true);
+                    try {
+                      const res = await subscribeUserToNotifications({
+                        uid: customerUser?.uid,
+                        email: confirmedOrder.customerEmail || customerUser?.email || undefined
+                      });
+                      setNotifPerm(res.permission);
+                    } catch {
+                      setNotifPerm(getNotificationPermissionState());
+                    } finally {
+                      setEnablingNotif(false);
+                    }
+                  }}
+                  className="min-h-[38px] px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {enablingNotif ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                  <span>Enable Alerts</span>
+                </button>
+              </div>
+            )}
 
             <button
               onClick={onClose}

@@ -36,6 +36,7 @@ import {
   PushSubscriptionRecord
 } from '../types';
 import { safeFetchJson } from './api';
+import { showBrowserNotification } from './notifications';
 
 export function resolveOrderStatus(order: Partial<PurchaseOrder> | null | undefined): OrderStatus {
   if (!order) return 'Pending';
@@ -517,6 +518,12 @@ export const firestoreService = {
         message: `${payload.fullName} (${payload.businessName}) submitted a ${payload.websiteType} inquiry.`,
         referenceId: id
       }).catch(() => {});
+      showBrowserNotification({
+        title: `Inquiry Submitted · ${id}`,
+        body: `Your inquiry for "${payload.businessName}" was received. Our team will respond within 4–12 hours.`,
+        tag: `elvora-user-inquiry-${id}`,
+        url: '/'
+      }).catch(() => {});
       return payload;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `inquiries/${id}`);
@@ -612,6 +619,12 @@ export const firestoreService = {
         title: `New Order ${orderNumber}`,
         message: `${privateOrder.customerName} ordered "${privateOrder.websiteTitle}" (${privateOrder.currency} ${privateOrder.amount.toLocaleString()}).`,
         referenceId: orderNumber
+      }).catch(() => {});
+      showBrowserNotification({
+        title: `Order Placed · ${orderNumber}`,
+        body: `Your order for "${privateOrder.websiteTitle}" has been registered. Track anytime with ${orderNumber}.`,
+        tag: `elvora-user-order-${orderNumber}`,
+        url: '/'
       }).catch(() => {});
       return privateOrder as PurchaseOrder;
     } catch (error) {
@@ -773,8 +786,14 @@ export const firestoreService = {
     const email = clampString((user.email || '').toLowerCase().trim(), 200);
     const now = new Date().toISOString();
 
+    let existingSnap;
     try {
-      const existingSnap = await getDoc(docRef);
+      existingSnap = await getDoc(docRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `customers/${cleanUid}`);
+    }
+
+    try {
       if (existingSnap.exists()) {
         const existingData = existingSnap.data() as CustomerProfile;
         const nextProfile: CustomerProfile = {
@@ -798,6 +817,20 @@ export const firestoreService = {
           country: nextProfile.country,
           updatedAt: nextProfile.updatedAt
         });
+        if (extra) {
+          this.logActivity({
+            type: 'system',
+            title: 'Customer Profile Updated',
+            message: `${nextProfile.displayName} (${nextProfile.email}) updated their customer profile details.`,
+            referenceId: cleanUid
+          }).catch(() => {});
+          showBrowserNotification({
+            title: 'Profile Updated · Elvora Vision',
+            body: `Your account details for ${nextProfile.displayName} have been saved.`,
+            tag: `elvora-user-profile-${cleanUid}`,
+            url: '/'
+          }).catch(() => {});
+        }
         return nextProfile;
       }
 
@@ -816,9 +849,37 @@ export const firestoreService = {
         updatedAt: now
       };
       await setDoc(docRef, freshProfile);
+      this.logActivity({
+        type: 'system',
+        title: 'New Customer Account Created',
+        message: `${freshProfile.displayName} (${freshProfile.email}) created a new customer account via Google.`,
+        referenceId: cleanUid
+      }).catch(() => {});
+      showBrowserNotification({
+        title: 'Welcome to Elvora Vision!',
+        body: `Your customer account (${freshProfile.email}) is active. Track orders and downloads anytime.`,
+        tag: `elvora-user-welcome-${cleanUid}`,
+        url: '/'
+      }).catch(() => {});
       return freshProfile;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `customers/${cleanUid}`);
+    }
+  },
+
+  async getCustomerOrders(uid: string): Promise<PurchaseOrder[]> {
+    const cleanUid = sanitizeId(uid, 'usr');
+    try {
+      const q = query(collection(db, 'orders'), where('customerUid', '==', cleanUid));
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => {
+          const data = d.data() as PurchaseOrder;
+          return { ...data, orderStatus: resolveOrderStatus(data) };
+        })
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'orders');
     }
   },
 
@@ -873,6 +934,48 @@ export const firestoreService = {
         }
       }
     );
+  },
+
+  async getCustomerProfiles(): Promise<CustomerProfile[]> {
+    try {
+      const snap = await getDocs(collection(db, 'customers'));
+      return snap.docs
+        .map((d) => d.data() as CustomerProfile)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'customers');
+    }
+  },
+
+  subscribeCustomerProfiles(
+    onData: (profiles: CustomerProfile[]) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    return onSnapshot(
+      collection(db, 'customers'),
+      (snap) => {
+        const items = snap.docs
+          .map((d) => d.data() as CustomerProfile)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        onData(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'customers');
+        } catch (wrappedErr) {
+          if (onError) onError(wrappedErr);
+        }
+      }
+    );
+  },
+
+  async deleteCustomerProfile(uid: string): Promise<void> {
+    const cleanUid = sanitizeId(uid, 'usr');
+    try {
+      await deleteDoc(doc(db, 'customers', cleanUid));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `customers/${cleanUid}`);
+    }
   },
 
   // -------------------------------------------------------------

@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import compression from 'compression';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
@@ -15,30 +16,36 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = 3000;
 
+app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Serve static public assets and uploaded files
+// Serve static public assets and uploaded files with browser caching
 app.use(
   '/assets',
   express.static(path.resolve(__dirname, 'public/assets'), {
+    maxAge: '30d',
+    etag: true,
     setHeaders: (res, filePath) => {
       if (filePath.includes('aistudio')) {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (/\.(webp|jpg|jpeg|svg|woff2?)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
       }
     },
   })
 );
-app.use('/src/assets/images', express.static(path.resolve(__dirname, 'public/assets/images')));
-app.use('/data/uploads', express.static(path.resolve(__dirname, 'data/uploads')));
+app.use('/src/assets/images', express.static(path.resolve(__dirname, 'public/assets/images'), { maxAge: '30d' }));
+app.use('/data/uploads', express.static(path.resolve(__dirname, 'data/uploads'), { maxAge: '7d' }));
 app.use(
   express.static(path.resolve(__dirname, 'public'), {
+    maxAge: '7d',
     setHeaders: (res, filePath) => {
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       } else if (filePath.endsWith('.png')) {
-        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
       }
     },
   })
@@ -82,6 +89,7 @@ const requireOwner = (req: Request, res: Response, next: NextFunction): void => 
 app.get('/api/listings', (_req: Request, res: Response) => {
   try {
     const listings = db.getListings(true);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({ success: true, listings });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch listings' });
@@ -96,6 +104,7 @@ app.get('/api/listings/:id', (req: Request, res: Response) => {
       res.status(404).json({ error: 'Website listing not found' });
       return;
     }
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({ success: true, listing });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch listing' });
@@ -106,6 +115,7 @@ app.get('/api/listings/:id', (req: Request, res: Response) => {
 app.get('/api/settings', (_req: Request, res: Response) => {
   try {
     const settings = db.getPublicSettings();
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({ success: true, settings });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch settings' });
@@ -116,6 +126,7 @@ app.get('/api/settings', (_req: Request, res: Response) => {
 app.get('/api/faqs', (_req: Request, res: Response) => {
   try {
     const faqs = db.getFAQs();
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({ success: true, faqs });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch FAQs' });
@@ -126,6 +137,7 @@ app.get('/api/faqs', (_req: Request, res: Response) => {
 app.get('/api/categories', (_req: Request, res: Response) => {
   try {
     const categories = db.getCategories();
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.json({ success: true, categories });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch categories' });
@@ -769,6 +781,27 @@ app.post('/api/admin/notify-customer-order', requireAdmin, async (req: Request, 
   }
 });
 
+app.post('/api/admin/notify-customer', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { uid, email, title, body, tag, url } = req.body || {};
+    if (!uid && !email) {
+      res.json({ success: true, push: { sent: 0, total: 0, removedExpired: 0 } });
+      return;
+    }
+    const push = await pushNotificationService.sendPushToCustomer({
+      uid: uid ? String(uid) : undefined,
+      email: email ? String(email) : undefined,
+      title: String(title || 'Elvora Vision Update').slice(0, 200),
+      body: String(body || 'Your request status was updated.').slice(0, 500),
+      url: url ? String(url) : '/',
+      tag: tag ? String(tag).slice(0, 128) : `elvora-user-${Date.now()}`,
+    });
+    res.json({ success: true, push });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to dispatch customer notification.' });
+  }
+});
+
 app.post('/api/push/unsubscribe', requireAdmin, (req: Request, res: Response) => {
   try {
     const { endpoint } = req.body;
@@ -867,16 +900,24 @@ async function startServer() {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(
       express.static(distPath, {
+        maxAge: '1y',
+        immutable: true,
         setHeaders: (res, filePath) => {
           if (filePath.endsWith('.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           } else if (filePath.endsWith('sw.js')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`) && /\.(js|css)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           }
         },
       })
     );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }

@@ -530,7 +530,10 @@ service cloud.firestore {
         request.auth.uid == userId &&
         isValidCustomerProfile(incoming(), userId) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().email == existing().email;
+        incoming().email == existing().email &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'phone', 'country', 'updatedAt'
+        ]);
       allow delete: if isValidId(userId) && isOwner();
     }
   }

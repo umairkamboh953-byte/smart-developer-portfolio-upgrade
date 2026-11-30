@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { PublicSettings } from '../types';
-import { Mail, MessageSquare, Send, CheckCircle2, Clock, Globe2, AlertCircle } from 'lucide-react';
+import { Mail, MessageSquare, Send, CheckCircle2, Clock, Globe2, AlertCircle, BellRing, Loader2 } from 'lucide-react';
 import { safeFetchJson } from '../utils/api';
 import { firestoreService } from '../utils/firestoreService';
 import { SocialLinksBar } from './SocialLinksBar';
+import { auth } from '../firebase';
+import { getNotificationPermissionState, subscribeUserToNotifications } from '../utils/notifications';
 
 interface ContactSectionProps {
   settings: PublicSettings;
@@ -17,6 +19,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastSubmittedEmail, setLastSubmittedEmail] = useState('');
+  const [notifPerm, setNotifPerm] = useState<'unsupported' | NotificationPermission>(() =>
+    getNotificationPermissionState()
+  );
+  const [enablingNotif, setEnablingNotif] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +57,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
       }).catch(() => {});
 
       setSuccess(true);
+      setLastSubmittedEmail(email);
       setName('');
       setEmail('');
       setSubject('');
@@ -171,9 +179,44 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
             )}
 
             {success && (
-              <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Your message has been received! We will follow up via email shortly.</span>
+              <div className="space-y-2.5">
+                <div className="p-4 rounded-xl bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Your message has been received! We will follow up via email shortly.</span>
+                </div>
+                {notifPerm === 'default' && (
+                  <div className="p-3.5 rounded-xl bg-blue-950/40 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                    <span className="text-slate-300">
+                      Enable mobile notifications to receive live replies and status updates.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={enablingNotif}
+                      onClick={async () => {
+                        setEnablingNotif(true);
+                        try {
+                          const res = await subscribeUserToNotifications({
+                            uid: auth.currentUser?.uid,
+                            email: lastSubmittedEmail || auth.currentUser?.email || undefined
+                          });
+                          setNotifPerm(res.permission);
+                        } catch {
+                          setNotifPerm(getNotificationPermissionState());
+                        } finally {
+                          setEnablingNotif(false);
+                        }
+                      }}
+                      className="min-h-[38px] px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      {enablingNotif ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <BellRing className="w-3.5 h-3.5" />
+                      )}
+                      <span>Enable Alerts</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

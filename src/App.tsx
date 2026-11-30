@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
+import type { User } from 'firebase/auth';
 import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus } from './types';
 import { Navbar } from './components/Navbar';
 import { HeroShowcase } from './components/HeroShowcase';
@@ -10,32 +11,40 @@ import { HowItWorks } from './components/HowItWorks';
 import { FAQSection } from './components/FAQSection';
 import { Footer } from './components/Footer';
 import { WebsiteCard } from './components/WebsiteCard';
-import { WebsiteDetailView } from './components/WebsiteDetailView';
-import { MarketplaceView } from './components/MarketplaceView';
-import { CustomOrderForm } from './components/CustomOrderForm';
-import { ContactSection } from './components/ContactSection';
-import { AboutSection } from './components/AboutSection';
-import { LiveDemoModal } from './components/LiveDemoModal';
-import { PurchaseOrderModal } from './components/PurchaseOrderModal';
-import { OrderStatusModal } from './components/OrderStatusModal';
-import { CustomerAccountModal } from './components/CustomerAccountModal';
-import { NotificationPromptBanner } from './components/NotificationPromptBanner';
-import { FloatingChatbot } from './components/FloatingChatbot';
-import { PolicyModal } from './components/PolicyModal';
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { AdminLoginPage } from './admin/AdminLoginPage';
-import { AdminDashboard } from './admin/AdminDashboard';
 import { ArrowRight, Loader2 } from 'lucide-react';
-import { storageService, INITIAL_PUBLIC_SETTINGS } from './utils/storage';
-import { firestoreService, resolveOrderStatus } from './utils/firestoreService';
-import {
-  getNotificationPermissionState,
-  subscribeUserToNotifications,
-  showBrowserNotification
-} from './utils/notifications';
-import { auth, isOwnerEmail } from './firebase';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { getCachedPublicDataSync, INITIAL_PUBLIC_SETTINGS } from './utils/initialData';
 import { safeFetchJson } from './utils/api';
+
+// Code-split secondary views, modals, and admin portal so initial homepage bundle stays lean
+const WebsiteDetailView = lazy(() => import('./components/WebsiteDetailView').then((m) => ({ default: m.WebsiteDetailView })));
+const MarketplaceView = lazy(() => import('./components/MarketplaceView').then((m) => ({ default: m.MarketplaceView })));
+const CustomOrderForm = lazy(() => import('./components/CustomOrderForm').then((m) => ({ default: m.CustomOrderForm })));
+const ContactSection = lazy(() => import('./components/ContactSection').then((m) => ({ default: m.ContactSection })));
+const AboutSection = lazy(() => import('./components/AboutSection').then((m) => ({ default: m.AboutSection })));
+const LiveDemoModal = lazy(() => import('./components/LiveDemoModal').then((m) => ({ default: m.LiveDemoModal })));
+const PurchaseOrderModal = lazy(() => import('./components/PurchaseOrderModal').then((m) => ({ default: m.PurchaseOrderModal })));
+const OrderStatusModal = lazy(() => import('./components/OrderStatusModal').then((m) => ({ default: m.OrderStatusModal })));
+const CustomerAccountModal = lazy(() => import('./components/CustomerAccountModal').then((m) => ({ default: m.CustomerAccountModal })));
+const PolicyModal = lazy(() => import('./components/PolicyModal').then((m) => ({ default: m.PolicyModal })));
+const NotificationPromptBanner = lazy(() => import('./components/NotificationPromptBanner').then((m) => ({ default: m.NotificationPromptBanner })));
+const FloatingChatbot = lazy(() => import('./components/FloatingChatbot').then((m) => ({ default: m.FloatingChatbot })));
+const OfflineIndicator = lazy(() => import('./components/OfflineIndicator').then((m) => ({ default: m.OfflineIndicator })));
+const AdminLoginPage = lazy(() => import('./admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const AdminDashboard = lazy(() => import('./admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+
+function readNotificationPermission(): 'unsupported' | NotificationPermission {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+const RouteFallback = ({ label = 'Loading view...' }: { label?: string }) => (
+  <div className="py-28 flex items-center justify-center text-slate-400 text-xs">
+    <Loader2 className="w-5 h-5 animate-spin mr-2 text-blue-500" />
+    <span>{label}</span>
+  </div>
+);
 
 export default function App() {
   // URL Route State: detects /admin, /admin/login, or public paths
@@ -55,29 +64,26 @@ export default function App() {
     return 'PKR';
   });
 
-  const handleCurrencyChange = (newCurr: CurrencyCode) => {
+  const handleCurrencyChange = useCallback((newCurr: CurrencyCode) => {
     setCurrency(newCurr);
     localStorage.setItem('smart_dev_currency', newCurr);
-  };
+  }, []);
 
-  // Live data from backend database
-  const [listings, setListings] = useState<WebsiteListing[]>([]);
-  const [settings, setSettings] = useState<PublicSettings>({
-    businessEmail: 'smartbuy9@gmail.com',
-    whatsappNumber: '+923001234567',
-    whatsappEnabled: true,
-    showStatistics: false,
-    completedProjectsCount: 24,
-    socialLinks: {}
-  });
-  const [faqs, setFaqs] = useState<FAQItem[]>([]);
-  const [loadingInitial, setLoadingInitial] = useState(true);
+  // Synchronously hydrate from localStorage/initial defaults so Frame 1 paints Hero + Cards immediately (zero spinner block, zero CLS)
+  const initialCache = useMemo(() => getCachedPublicDataSync(), []);
+  const [listings, setListings] = useState<WebsiteListing[]>(initialCache.listings);
+  const [settings, setSettings] = useState<PublicSettings>(initialCache.settings);
+  const [faqs, setFaqs] = useState<FAQItem[]>(initialCache.faqs);
+
+  // Defer mounting non-critical floating overlays until after first paint
+  const [overlaysMounted, setOverlaysMounted] = useState(false);
 
   // Modals
   const [activeDemoListing, setActiveDemoListing] = useState<WebsiteListing | null>(null);
   const [activePurchaseListing, setActivePurchaseListing] = useState<WebsiteListing | null>(null);
   const [orderStatusOpen, setOrderStatusOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [notifPromptOpen, setNotifPromptOpen] = useState(false);
   const [activePolicy, setActivePolicy] = useState<'terms' | 'privacy' | 'refund' | null>(null);
 
   // Firebase Auth State (Shared across Customer Account & Admin Portal)
@@ -85,10 +91,12 @@ export default function App() {
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<'unsupported' | NotificationPermission>(() =>
-    getNotificationPermissionState()
+    readNotificationPermission()
   );
   const lastKnownOrderStatusRef = useRef<Record<string, OrderStatus>>({});
   const ordersInitializedRef = useRef(false);
+  const lastKnownInquiryStatusRef = useRef<Record<string, string>>({});
+  const inquiriesInitializedRef = useRef(false);
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem('smart_developer_admin_token') || null;
   });
@@ -102,15 +110,36 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigateToPath = (path: string) => {
+  // Mount non-critical floating overlays after initial paint/idle
+  useEffect(() => {
+    let cancelled = false;
+    const mount = () => {
+      if (!cancelled) setOverlaysMounted(true);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(mount, { timeout: 1200 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+    const timer = globalThis.setTimeout(mount, 450);
+    return () => {
+      cancelled = true;
+      globalThis.clearTimeout(timer);
+    };
+  }, []);
+
+  const navigateToPath = useCallback((path: string) => {
     window.history.pushState(null, '', path);
     setCurrentPath(path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  // Fetch initial public store data from persistent backend & cache
-  const fetchPublicData = async () => {
+  // Fetch initial public store data from persistent backend & cache (background sync)
+  const fetchPublicData = useCallback(async () => {
     try {
+      const { storageService } = await import('./utils/storage');
       const [dataListings, dataSettings, dataFaqs] = await Promise.all([
         storageService.getListings(),
         storageService.getSettings(),
@@ -128,125 +157,223 @@ export default function App() {
       }
     } catch (err) {
       console.error('Error fetching public store data:', err);
-    } finally {
-      setLoadingInitial(false);
     }
-  };
+  }, []);
 
+  // Start background Cloud Firestore sync & auth listener without blocking Frame 1 paint
   useEffect(() => {
-    fetchPublicData();
+    let active = true;
+    let unsubListings: (() => void) | undefined;
+    let unsubSettings: (() => void) | undefined;
+    let unsubFaqs: (() => void) | undefined;
+    let unsubAuth: (() => void) | undefined;
+
+    const initCloudSync = async () => {
+      try {
+        const [{ firestoreService }, { auth, isOwnerEmail }, { onAuthStateChanged }] = await Promise.all([
+          import('./utils/firestoreService'),
+          import('./firebase'),
+          import('firebase/auth'),
+        ]);
+
+        if (!active) return;
+
+        fetchPublicData();
+
+        unsubListings = firestoreService.subscribePublishedListings((items) => {
+          setListings(items);
+          localStorage.setItem('smart_developer_listings_v2', JSON.stringify(items));
+        });
+        unsubSettings = firestoreService.subscribePublicSettings((cloudSettings) => {
+          const merged = { ...INITIAL_PUBLIC_SETTINGS, ...cloudSettings };
+          setSettings(merged);
+          localStorage.setItem('smart_developer_settings_v2', JSON.stringify(merged));
+        });
+        unsubFaqs = firestoreService.subscribeFaqs((items) => {
+          setFaqs(items);
+          localStorage.setItem('smart_developer_faqs_v2', JSON.stringify(items));
+        });
+
+        unsubAuth = onAuthStateChanged(auth, async (user) => {
+          setFirebaseUser(user);
+          if (user) {
+            firestoreService
+              .upsertCustomerProfile(user)
+              .then((profile) => setCustomerProfile(profile))
+              .catch(() => {});
+          } else {
+            setCustomerProfile(null);
+          }
+
+          if (user?.email) {
+            const cleanEmail = user.email.toLowerCase().trim();
+            const owner = isOwnerEmail(cleanEmail);
+            const member = !owner ? await firestoreService.isInvitedTeamMember(cleanEmail) : false;
+            if (owner || member) {
+              localStorage.setItem('smart_developer_admin_email', cleanEmail);
+              localStorage.setItem('smart_developer_admin_role', owner ? 'owner' : 'member');
+              if (!localStorage.getItem('smart_developer_admin_token')) {
+                const idToken = await user.getIdToken();
+                localStorage.setItem('smart_developer_admin_token', idToken);
+                setAdminToken(idToken);
+              }
+            }
+          }
+          setAuthReady(true);
+        });
+      } catch (err) {
+        console.error('Cloud sync initialization error:', err);
+        setAuthReady(true);
+      }
+    };
+
     window.addEventListener('smart_developer_data_changed', fetchPublicData);
 
-    // Real-time Cloud Firestore listeners so updates from any device reflect live everywhere
-    const unsubListings = firestoreService.subscribePublishedListings((items) => {
-      setListings(items);
-      localStorage.setItem('smart_developer_listings_v2', JSON.stringify(items));
-    });
-    const unsubSettings = firestoreService.subscribePublicSettings((cloudSettings) => {
-      const merged = { ...INITIAL_PUBLIC_SETTINGS, ...cloudSettings };
-      setSettings(merged);
-      localStorage.setItem('smart_developer_settings_v2', JSON.stringify(merged));
-    });
-    const unsubFaqs = firestoreService.subscribeFaqs((items) => {
-      setFaqs(items);
-      localStorage.setItem('smart_developer_faqs_v2', JSON.stringify(items));
-    });
+    // On /admin routes initialize immediately; on public pages yield 1 frame/idle so Hero paints cleanly first
+    if (currentPath.startsWith('/admin')) {
+      initCloudSync();
+    } else if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(() => initCloudSync(), { timeout: 600 });
+      return () => {
+        active = false;
+        window.cancelIdleCallback(idleId);
+        window.removeEventListener('smart_developer_data_changed', fetchPublicData);
+        unsubListings?.();
+        unsubSettings?.();
+        unsubFaqs?.();
+        unsubAuth?.();
+      };
+    } else {
+      const timerId = globalThis.setTimeout(() => initCloudSync(), 50);
+      return () => {
+        active = false;
+        globalThis.clearTimeout(timerId);
+        window.removeEventListener('smart_developer_data_changed', fetchPublicData);
+        unsubListings?.();
+        unsubSettings?.();
+        unsubFaqs?.();
+        unsubAuth?.();
+      };
+    }
 
     return () => {
+      active = false;
       window.removeEventListener('smart_developer_data_changed', fetchPublicData);
-      unsubListings();
-      unsubSettings();
-      unsubFaqs();
+      unsubListings?.();
+      unsubSettings?.();
+      unsubFaqs?.();
+      unsubAuth?.();
     };
-  }, []);
+  }, [fetchPublicData, currentPath]);
 
-  // Synchronize Firebase Auth state for Customer Account & Admin Portal
-  useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        firestoreService
-          .upsertCustomerProfile(user)
-          .then((profile) => setCustomerProfile(profile))
-          .catch(() => {});
-      } else {
-        setCustomerProfile(null);
-      }
-
-      if (user?.email) {
-        const cleanEmail = user.email.toLowerCase().trim();
-        const owner = isOwnerEmail(cleanEmail);
-        const member = !owner ? await firestoreService.isInvitedTeamMember(cleanEmail) : false;
-        if (owner || member) {
-          localStorage.setItem('smart_developer_admin_email', cleanEmail);
-          localStorage.setItem('smart_developer_admin_role', owner ? 'owner' : 'member');
-          if (!localStorage.getItem('smart_developer_admin_token')) {
-            const idToken = await user.getIdToken();
-            localStorage.setItem('smart_developer_admin_token', idToken);
-            setAdminToken(idToken);
-          }
-        }
-      }
-      setAuthReady(true);
-    });
-    return () => unsubAuth();
-  }, []);
-
-  // Real-time customer order status notifications while signed in & alerts enabled
+  // Real-time customer order & inquiry status notifications while signed in
   useEffect(() => {
     ordersInitializedRef.current = false;
     lastKnownOrderStatusRef.current = {};
+    inquiriesInitializedRef.current = false;
+    lastKnownInquiryStatusRef.current = {};
 
     if (!firebaseUser?.uid || currentPath.startsWith('/admin')) {
       return;
     }
 
-    const unsub = firestoreService.subscribeCustomerOrders(
-      firebaseUser.uid,
-      (orders) => {
-        if (!ordersInitializedRef.current) {
-          const initialMap: Record<string, OrderStatus> = {};
-          orders.forEach((o) => {
-            initialMap[o.orderNumber] = resolveOrderStatus(o);
-          });
-          lastKnownOrderStatusRef.current = initialMap;
-          ordersInitializedRef.current = true;
-          return;
-        }
+    let active = true;
+    let unsubOrders: (() => void) | undefined;
+    let unsubInquiries: (() => void) | undefined;
 
-        orders.forEach((order) => {
-          const nextStatus = resolveOrderStatus(order);
-          const prevStatus = lastKnownOrderStatusRef.current[order.orderNumber];
-          if (prevStatus && prevStatus !== nextStatus) {
-            showBrowserNotification({
-              title: `Order ${order.orderNumber}: ${nextStatus}`,
-              body: `Your website package "${order.websiteTitle}" moved from ${prevStatus} to ${nextStatus}.`,
-              tag: `elvora-order-${order.orderNumber}-${nextStatus}`,
-              url: '/'
-            }).catch(() => {});
+    Promise.all([import('./utils/firestoreService'), import('./utils/notifications')]).then(
+      ([{ firestoreService, resolveOrderStatus }, { showBrowserNotification }]) => {
+        if (!active) return;
+
+        unsubOrders = firestoreService.subscribeCustomerOrders(
+          firebaseUser.uid,
+          (orders) => {
+            if (!ordersInitializedRef.current) {
+              const initialMap: Record<string, OrderStatus> = {};
+              orders.forEach((o) => {
+                initialMap[o.orderNumber] = resolveOrderStatus(o);
+              });
+              lastKnownOrderStatusRef.current = initialMap;
+              ordersInitializedRef.current = true;
+              return;
+            }
+
+            orders.forEach((order) => {
+              const nextStatus = resolveOrderStatus(order);
+              const prevStatus = lastKnownOrderStatusRef.current[order.orderNumber];
+              if (prevStatus && prevStatus !== nextStatus) {
+                showBrowserNotification({
+                  title: `Order ${order.orderNumber}: ${nextStatus}`,
+                  body: `Your website package "${order.websiteTitle}" moved from ${prevStatus} to ${nextStatus}.`,
+                  tag: `elvora-order-${order.orderNumber}-${nextStatus}`,
+                  url: '/'
+                }).catch(() => {});
+              }
+              lastKnownOrderStatusRef.current[order.orderNumber] = nextStatus;
+            });
           }
-          lastKnownOrderStatusRef.current[order.orderNumber] = nextStatus;
-        });
+        );
+
+        unsubInquiries = firestoreService.subscribeCustomerInquiries(
+          firebaseUser.uid,
+          (inquiries) => {
+            if (!inquiriesInitializedRef.current) {
+              const initialMap: Record<string, string> = {};
+              inquiries.forEach((inq) => {
+                initialMap[inq.id] = inq.status;
+              });
+              lastKnownInquiryStatusRef.current = initialMap;
+              inquiriesInitializedRef.current = true;
+              return;
+            }
+
+            inquiries.forEach((inq) => {
+              const prevStatus = lastKnownInquiryStatusRef.current[inq.id];
+              if (prevStatus && prevStatus !== inq.status) {
+                showBrowserNotification({
+                  title: `Inquiry ${inq.id}: ${inq.status}`,
+                  body: `Your inquiry for "${inq.businessName}" is now ${inq.status}.`,
+                  tag: `elvora-user-inq-${inq.id}-${inq.status}`,
+                  url: '/'
+                }).catch(() => {});
+              }
+              lastKnownInquiryStatusRef.current[inq.id] = inq.status;
+            });
+          }
+        );
       }
     );
 
-    return () => unsub();
+    return () => {
+      active = false;
+      unsubOrders?.();
+      unsubInquiries?.();
+    };
   }, [firebaseUser?.uid, currentPath]);
 
-  const handleEnableNotificationsFromMenu = async () => {
+  const handleEnableNotificationsFromMenu = useCallback(async () => {
+    const current = readNotificationPermission();
+    if (current !== 'default') {
+      setNotificationPermission(current);
+      setNotifPromptOpen(true);
+      return;
+    }
     try {
+      const { subscribeUserToNotifications } = await import('./utils/notifications');
       const res = await subscribeUserToNotifications({
         uid: firebaseUser?.uid,
         email: firebaseUser?.email || undefined
       });
       setNotificationPermission(res.permission);
     } catch {
-      setNotificationPermission(getNotificationPermissionState());
+      setNotificationPermission(readNotificationPermission());
+      setNotifPromptOpen(true);
     }
-  };
+  }, [firebaseUser?.uid, firebaseUser?.email]);
 
-  const handleCustomerSignOut = async () => {
+  const handleCustomerSignOut = useCallback(async () => {
     try {
+      const [{ auth }, { signOut }] = await Promise.all([import('./firebase'), import('firebase/auth')]);
       await signOut(auth);
     } catch {
       // ignore signOut errors
@@ -256,7 +383,7 @@ export default function App() {
     localStorage.removeItem('smart_developer_admin_role');
     setAdminToken(null);
     setCustomerProfile(null);
-  };
+  }, []);
 
   // Check Express backend admin token validity if available
   useEffect(() => {
@@ -276,13 +403,15 @@ export default function App() {
     }
   }, [adminToken, firebaseUser]);
 
-  // Featured listings for homepage
-  const featuredListings = listings.filter((l) => l.featured).slice(0, 3);
-  const displayListings = featuredListings.length > 0 ? featuredListings : listings.slice(0, 3);
+  // Featured listings for homepage (memoized to avoid re-renders)
+  const displayListings = useMemo(() => {
+    const featuredListings = listings.filter((l) => l.featured).slice(0, 3);
+    return featuredListings.length > 0 ? featuredListings : listings.slice(0, 3);
+  }, [listings]);
 
   // Public Navigation router
-  const navigateTo = (view: string) => {
-    if (currentPath !== '/') {
+  const navigateTo = useCallback((view: string) => {
+    if (window.location.pathname !== '/') {
       window.history.pushState(null, '', '/');
       setCurrentPath('/');
     }
@@ -291,19 +420,22 @@ export default function App() {
       setSelectedListing(null);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const handleOpenDetail = (listing: WebsiteListing) => {
+  const handleOpenDetail = useCallback((listing: WebsiteListing) => {
     setSelectedListing(listing);
     setCurrentView('detail');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
-  const handleCategorySelect = (category: string | null) => {
+  const handleCategorySelect = useCallback((category: string | null) => {
     setSelectedCategory(category);
     setCurrentView('marketplace');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
+
+  const handleLiveDemo = useCallback((l: WebsiteListing) => setActiveDemoListing(l), []);
+  const handleBuy = useCallback((l: WebsiteListing) => setActivePurchaseListing(l), []);
 
   // -------------------------------------------------------------
   // ROUTE 1: /admin/login (Dedicated Admin Login Page)
@@ -324,14 +456,16 @@ export default function App() {
     }
 
     return (
-      <AdminLoginPage
-        onLoginSuccess={(token) => {
-          setAdminToken(token);
-          navigateToPath('/admin');
-          fetchPublicData();
-        }}
-        onNavigateHome={() => navigateToPath('/')}
-      />
+      <Suspense fallback={<RouteFallback label="Loading Admin Login..." />}>
+        <AdminLoginPage
+          onLoginSuccess={(token) => {
+            setAdminToken(token);
+            navigateToPath('/admin');
+            fetchPublicData();
+          }}
+          onNavigateHome={() => navigateToPath('/')}
+        />
+      </Suspense>
     );
   }
 
@@ -354,24 +488,39 @@ export default function App() {
     }
 
     return (
-      <AdminDashboard
-        token={adminToken}
-        onLogout={() => {
-          signOut(auth).catch(() => {});
-          localStorage.removeItem('smart_developer_admin_token');
-          localStorage.removeItem('smart_developer_admin_email');
-          localStorage.removeItem('smart_developer_admin_role');
-          setAdminToken(null);
-          navigateToPath('/admin/login');
-          fetchPublicData();
-        }}
-        onClose={() => {
-          navigateToPath('/');
-          fetchPublicData();
-        }}
-      />
+      <Suspense fallback={<RouteFallback label="Loading Admin Portal..." />}>
+        <AdminDashboard
+          token={adminToken}
+          onLogout={async () => {
+            try {
+              const [{ auth }, { signOut }] = await Promise.all([import('./firebase'), import('firebase/auth')]);
+              await signOut(auth);
+            } catch {
+              // ignore
+            }
+            localStorage.removeItem('smart_developer_admin_token');
+            localStorage.removeItem('smart_developer_admin_email');
+            localStorage.removeItem('smart_developer_admin_role');
+            setAdminToken(null);
+            navigateToPath('/admin/login');
+            fetchPublicData();
+          }}
+          onClose={() => {
+            navigateToPath('/');
+            fetchPublicData();
+          }}
+        />
+      </Suspense>
     );
   }
+
+  const anyModalOpen = Boolean(
+    activeDemoListing ||
+      activePurchaseListing ||
+      orderStatusOpen ||
+      accountModalOpen ||
+      activePolicy
+  );
 
   // -------------------------------------------------------------
   // ROUTE 3: PUBLIC WEBSITE (Preserves 100% of existing site)
@@ -391,239 +540,262 @@ export default function App() {
         onOpenAccount={() => setAccountModalOpen(true)}
         notificationPermission={notificationPermission}
         onEnableNotifications={handleEnableNotificationsFromMenu}
+        onOpenNotificationPrompt={() => setNotifPromptOpen((prev) => !prev)}
       />
 
       {/* Main Content Area */}
       <main className="flex-1">
-        {loadingInitial ? (
-          <div className="py-32 flex flex-col items-center justify-center space-y-3 text-slate-400 text-xs">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-            <span>Loading Elvora Vision Marketplace...</span>
-          </div>
-        ) : (
-          <>
-            {/* VIEW 1: HOMEPAGE */}
-            {currentView === 'home' && (
-              <div className="space-y-0">
-                {/* Hero Showcase */}
-                <HeroShowcase
-                  onExplore={() => navigateTo('marketplace')}
-                  onRequestCustom={() => navigateTo('custom')}
-                />
+        {/* VIEW 1: HOMEPAGE */}
+        {currentView === 'home' && (
+          <div className="space-y-0">
+            {/* Hero Showcase */}
+            <HeroShowcase
+              onExplore={() => navigateTo('marketplace')}
+              onRequestCustom={() => navigateTo('custom')}
+            />
 
-                {/* Trust & Genuine Statistics (Only visible if enabled in settings) */}
-                <StatsSection settings={settings} listings={listings} />
+            {/* Trust & Genuine Statistics (Only visible if enabled in settings) */}
+            <StatsSection settings={settings} listings={listings} />
 
-                {/* Featured Ready-Made Websites */}
-                <section className="py-20 border-b border-white/[0.08] relative">
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
-                      <div className="space-y-2">
-                        <div className="text-xs font-semibold text-blue-400">Featured Releases</div>
-                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                          Turnkey Website Packages
-                        </h2>
-                      </div>
-                      <button
-                        onClick={() => navigateTo('marketplace')}
-                        className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 self-start cursor-pointer"
-                      >
-                        <span>View all {listings.length} websites</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {displayListings.map((listing) => (
-                        <WebsiteCard
-                          key={listing.id}
-                          listing={listing}
-                          currency={currency}
-                          onLiveDemo={(l) => setActiveDemoListing(l)}
-                          onViewDetails={handleOpenDetail}
-                          onBuy={(l) => setActivePurchaseListing(l)}
-                        />
-                      ))}
-                    </div>
+            {/* Featured Ready-Made Websites */}
+            <section className="py-20 border-b border-white/[0.08] relative">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-blue-400">Featured Releases</div>
+                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                      Turnkey Website Packages
+                    </h2>
                   </div>
-                </section>
+                  <button
+                    onClick={() => navigateTo('marketplace')}
+                    className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 self-start cursor-pointer"
+                  >
+                    <span>View all {listings.length} websites</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
-                {/* Categories */}
-                <CategoriesSection
-                  onSelectCategory={handleCategorySelect}
-                  listings={listings}
-                />
-
-                {/* Why Choose Elvora Vision? */}
-                <WhyChooseUs />
-
-                {/* Custom Development Section */}
-                <CustomDevSection onOpenCustomQuote={() => navigateTo('custom')} />
-
-                {/* How It Works (5 steps) */}
-                <HowItWorks />
-
-                {/* Frequently Asked Questions */}
-                <FAQSection faqs={faqs} />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {displayListings.map((listing) => (
+                    <WebsiteCard
+                      key={listing.id}
+                      listing={listing}
+                      currency={currency}
+                      onLiveDemo={handleLiveDemo}
+                      onViewDetails={handleOpenDetail}
+                      onBuy={handleBuy}
+                    />
+                  ))}
+                </div>
               </div>
-            )}
+            </section>
 
-            {/* VIEW 2: EXPLORE WEBSITES / MARKETPLACE */}
-            {currentView === 'marketplace' && (
-              <MarketplaceView
+            {/* Below-the-fold sections with content-visibility: auto to skip offscreen layout/paint */}
+            <div className="content-auto">
+              <CategoriesSection
+                onSelectCategory={handleCategorySelect}
                 listings={listings}
-                currency={currency}
-                selectedCategory={selectedCategory}
-                onSelectCategory={(cat) => setSelectedCategory(cat)}
-                onLiveDemo={(l) => setActiveDemoListing(l)}
-                onViewDetails={handleOpenDetail}
-                onBuy={(l) => setActivePurchaseListing(l)}
-                onRequestCustom={() => navigateTo('custom')}
               />
-            )}
+            </div>
 
-            {/* VIEW 3: CATEGORIES DEDICATED VIEW */}
-            {currentView === 'categories' && (
-              <div className="py-12">
-                <CategoriesSection
-                  onSelectCategory={handleCategorySelect}
-                  listings={listings}
-                />
-              </div>
-            )}
+            <div className="content-auto">
+              <WhyChooseUs />
+            </div>
 
-            {/* VIEW 4: CUSTOM WEBSITE ORDER FORM */}
-            {currentView === 'custom' && (
-              <CustomOrderForm
-                onExploreMarketplace={() => navigateTo('marketplace')}
-                customerUser={firebaseUser}
-                customerProfile={customerProfile}
-                onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
-              />
-            )}
+            <div className="content-auto">
+              <CustomDevSection onOpenCustomQuote={() => navigateTo('custom')} />
+            </div>
 
-            {/* VIEW 5: ABOUT THE DEVELOPER */}
-            {currentView === 'about' && (
-              <AboutSection
-                onExplore={() => navigateTo('marketplace')}
-                onRequestCustom={() => navigateTo('custom')}
-              />
-            )}
+            <div className="content-auto">
+              <HowItWorks />
+            </div>
 
-            {/* VIEW 6: CONTACT & COMMUNICATION */}
-            {currentView === 'contact' && (
-              <ContactSection settings={settings} />
-            )}
+            <div className="content-auto">
+              <FAQSection faqs={faqs} />
+            </div>
+          </div>
+        )}
 
-            {/* VIEW 7: INDIVIDUAL WEBSITE DETAIL PAGE */}
-            {currentView === 'detail' && selectedListing && (
-              <WebsiteDetailView
-                listing={selectedListing}
-                allListings={listings}
-                currency={currency}
-                onBack={() => navigateTo('marketplace')}
-                onLiveDemo={(l) => setActiveDemoListing(l)}
-                onBuy={(l) => setActivePurchaseListing(l)}
-                onSelectListing={handleOpenDetail}
-                onRequestCustom={() => navigateTo('custom')}
-              />
-            )}
-          </>
+        {/* VIEW 2: EXPLORE WEBSITES / MARKETPLACE */}
+        {currentView === 'marketplace' && (
+          <Suspense fallback={<RouteFallback label="Loading Marketplace..." />}>
+            <MarketplaceView
+              listings={listings}
+              currency={currency}
+              selectedCategory={selectedCategory}
+              onSelectCategory={(cat) => setSelectedCategory(cat)}
+              onLiveDemo={handleLiveDemo}
+              onViewDetails={handleOpenDetail}
+              onBuy={handleBuy}
+              onRequestCustom={() => navigateTo('custom')}
+            />
+          </Suspense>
+        )}
+
+        {/* VIEW 3: CATEGORIES DEDICATED VIEW */}
+        {currentView === 'categories' && (
+          <div className="py-12">
+            <CategoriesSection
+              onSelectCategory={handleCategorySelect}
+              listings={listings}
+            />
+          </div>
+        )}
+
+        {/* VIEW 4: CUSTOM WEBSITE ORDER FORM */}
+        {currentView === 'custom' && (
+          <Suspense fallback={<RouteFallback label="Loading Custom Order Form..." />}>
+            <CustomOrderForm
+              onExploreMarketplace={() => navigateTo('marketplace')}
+              customerUser={firebaseUser}
+              customerProfile={customerProfile}
+              onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
+            />
+          </Suspense>
+        )}
+
+        {/* VIEW 5: ABOUT THE DEVELOPER */}
+        {currentView === 'about' && (
+          <Suspense fallback={<RouteFallback label="Loading About..." />}>
+            <AboutSection
+              onExplore={() => navigateTo('marketplace')}
+              onRequestCustom={() => navigateTo('custom')}
+            />
+          </Suspense>
+        )}
+
+        {/* VIEW 6: CONTACT & COMMUNICATION */}
+        {currentView === 'contact' && (
+          <Suspense fallback={<RouteFallback label="Loading Contact..." />}>
+            <ContactSection settings={settings} />
+          </Suspense>
+        )}
+
+        {/* VIEW 7: INDIVIDUAL WEBSITE DETAIL PAGE */}
+        {currentView === 'detail' && selectedListing && (
+          <Suspense fallback={<RouteFallback label="Loading Website Details..." />}>
+            <WebsiteDetailView
+              listing={selectedListing}
+              allListings={listings}
+              currency={currency}
+              onBack={() => navigateTo('marketplace')}
+              onLiveDemo={handleLiveDemo}
+              onBuy={handleBuy}
+              onSelectListing={handleOpenDetail}
+              onRequestCustom={() => navigateTo('custom')}
+            />
+          </Suspense>
         )}
       </main>
 
       {/* Footer */}
-      <Footer
-        settings={settings}
-        onNavigate={navigateTo}
-        onSelectCategory={handleCategorySelect}
-        onOpenAdminLogin={() => {
-          navigateToPath('/admin/login');
-        }}
-        onOpenPolicy={(p) => setActivePolicy(p)}
-        onOpenOrderStatus={() => setOrderStatusOpen(true)}
-      />
+      <div className="content-auto">
+        <Footer
+          settings={settings}
+          onNavigate={navigateTo}
+          onSelectCategory={handleCategorySelect}
+          onOpenAdminLogin={() => navigateToPath('/admin/login')}
+          onOpenPolicy={(p) => setActivePolicy(p)}
+          onOpenOrderStatus={() => setOrderStatusOpen(true)}
+        />
+      </div>
 
-      {/* Floating Cute Robot AI Chatbot (Anchored at Bottom-Left in place of WhatsApp) */}
-      <FloatingChatbot
-        settings={settings}
-        hideWhenModalOpen={Boolean(
-          activeDemoListing ||
-            activePurchaseListing ||
-            orderStatusOpen ||
-            accountModalOpen ||
-            activePolicy
-        )}
-      />
+      {/* Floating Cute Robot AI Chatbot (Deferred until post-paint idle) */}
+      {overlaysMounted && (
+        <Suspense fallback={null}>
+          <FloatingChatbot
+            settings={settings}
+            hideWhenModalOpen={anyModalOpen}
+          />
+        </Suspense>
+      )}
 
       {/* Live Demo Modal Viewer */}
       {activeDemoListing && (
-        <LiveDemoModal
-          listing={activeDemoListing}
-          currency={currency}
-          onClose={() => setActiveDemoListing(null)}
-          onBuy={(l) => {
-            setActiveDemoListing(null);
-            setActivePurchaseListing(l);
-          }}
-        />
+        <Suspense fallback={null}>
+          <LiveDemoModal
+            listing={activeDemoListing}
+            currency={currency}
+            onClose={() => setActiveDemoListing(null)}
+            onBuy={(l) => {
+              setActiveDemoListing(null);
+              setActivePurchaseListing(l);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Purchase Order Modal */}
       {activePurchaseListing && (
-        <PurchaseOrderModal
-          listing={activePurchaseListing}
-          currency={currency}
-          onClose={() => setActivePurchaseListing(null)}
-          onOrderCreated={() => {
-            fetchPublicData();
-          }}
-          customerUser={firebaseUser}
-          customerProfile={customerProfile}
-          onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
-        />
+        <Suspense fallback={null}>
+          <PurchaseOrderModal
+            listing={activePurchaseListing}
+            currency={currency}
+            onClose={() => setActivePurchaseListing(null)}
+            onOrderCreated={() => {
+              fetchPublicData();
+            }}
+            customerUser={firebaseUser}
+            customerProfile={customerProfile}
+            onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
+          />
+        </Suspense>
       )}
 
       {/* Customer Account Modal (Continue with Google, Profile & My Orders) */}
       {accountModalOpen && (
-        <CustomerAccountModal
-          firebaseUser={firebaseUser}
-          customerProfile={customerProfile}
-          onClose={() => setAccountModalOpen(false)}
-          onProfileUpdated={(profile) => setCustomerProfile(profile)}
-          onSignOut={handleCustomerSignOut}
-          onOpenOrderTracker={() => setOrderStatusOpen(true)}
-          onNotificationPermissionChanged={(perm) => setNotificationPermission(perm)}
-        />
+        <Suspense fallback={null}>
+          <CustomerAccountModal
+            firebaseUser={firebaseUser}
+            customerProfile={customerProfile}
+            onClose={() => setAccountModalOpen(false)}
+            onProfileUpdated={(profile) => setCustomerProfile(profile)}
+            onSignOut={handleCustomerSignOut}
+            onOpenOrderTracker={() => setOrderStatusOpen(true)}
+            onNotificationPermissionChanged={(perm) => setNotificationPermission(perm)}
+          />
+        </Suspense>
       )}
 
       {/* Website/App Launch Notification Opt-In Prompt */}
-      <NotificationPromptBanner
-        uid={firebaseUser?.uid}
-        email={firebaseUser?.email || undefined}
-        hideWhenModalOpen={Boolean(
-          activeDemoListing ||
-            activePurchaseListing ||
-            orderStatusOpen ||
-            accountModalOpen ||
-            activePolicy
-        )}
-        onPermissionChanged={(perm) => setNotificationPermission(perm)}
-      />
+      {(overlaysMounted || notifPromptOpen) && (
+        <Suspense fallback={null}>
+          <NotificationPromptBanner
+            uid={firebaseUser?.uid}
+            email={firebaseUser?.email || undefined}
+            isReady={true}
+            manualOpen={notifPromptOpen}
+            onCloseManual={() => setNotifPromptOpen(false)}
+            hideWhenModalOpen={anyModalOpen}
+            onPermissionChanged={(perm) => setNotificationPermission(perm)}
+          />
+        </Suspense>
+      )}
 
       {/* Order Status Checker Modal */}
       {orderStatusOpen && (
-        <OrderStatusModal onClose={() => setOrderStatusOpen(false)} />
+        <Suspense fallback={null}>
+          <OrderStatusModal onClose={() => setOrderStatusOpen(false)} />
+        </Suspense>
       )}
 
       {/* Legal & Policy Modals */}
-      <PolicyModal
-        type={activePolicy}
-        onClose={() => setActivePolicy(null)}
-      />
+      {activePolicy && (
+        <Suspense fallback={null}>
+          <PolicyModal
+            type={activePolicy}
+            onClose={() => setActivePolicy(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Non-intrusive Offline Mode Indicator */}
-      <OfflineIndicator />
+      {overlaysMounted && (
+        <Suspense fallback={null}>
+          <OfflineIndicator />
+        </Suspense>
+      )}
     </div>
   );
 }

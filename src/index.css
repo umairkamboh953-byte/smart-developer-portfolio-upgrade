@@ -109,6 +109,12 @@
   box-shadow: 0 0 35px -5px rgba(139, 92, 246, 0.25);
 }
 
+/* Skip offscreen layout & paint work for below-the-fold sections */
+.content-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
 /* Bulletproof Floating WhatsApp Button - Viewport Fixed Anchor (Bottom-Left) */
 .smart-whatsapp-floating-container {
   position: fixed !important;
@@ -216,7 +222,7 @@
   height: 100% !important;
   border-radius: 9999px !important;
   background-color: #050711 !important;
-  background-image: url('/assets/aistudio/image_e01e36e6.png') !important;
+  background-image: url('/assets/images/cute-robot-160.webp') !important;
   background-size: cover !important;
   background-position: top center !important;
   background-repeat: no-repeat !important;

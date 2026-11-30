@@ -130,7 +130,7 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
             className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 rounded-lg shadow-sm transition-all"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Buy Code ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
+            <span>Buy Website ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
           </button>
           <button
             onClick={onClose}
@@ -584,7 +584,7 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
                 onClick={() => onBuy(listing)}
                 className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors flex items-center gap-1.5"
               >
-                Buy Source Code
+                Buy Website
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

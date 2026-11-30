@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { CurrencyCode, CustomerProfile } from '../types';
 import { CURRENCIES } from '../utils/currency';
 import { Globe, Menu, X, ArrowUpRight, FileCheck, Lock, UserCircle2, BellRing } from 'lucide-react';
@@ -18,6 +18,7 @@ interface NavbarProps {
   onOpenAccount?: () => void;
   notificationPermission?: 'unsupported' | NotificationPermission;
   onEnableNotifications?: () => void;
+  onOpenNotificationPrompt?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -31,7 +32,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   customerProfile,
   onOpenAccount,
   notificationPermission,
-  onEnableNotifications
+  onEnableNotifications,
+  onOpenNotificationPrompt
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -61,26 +63,26 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#08090E]/95 backdrop-blur-xl transition-all">
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2 sm:gap-4 md:gap-8">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-5 lg:px-6 xl:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 lg:gap-4 xl:gap-6">
         {/* Zone 1: Brand emblem + wordmark */}
         <button
           onClick={() => handleLinkClick('home')}
-          className="flex items-center gap-3 text-left font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer min-h-[48px] py-1"
+          className="flex items-center gap-2.5 sm:gap-3 text-left font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer min-h-[48px] py-1"
           aria-label="Elvora Vision Home"
         >
           <BrandLogo size="md" />
           <div className="flex flex-col leading-none gap-0.5">
-            <span className="font-extrabold tracking-tight text-white text-lg sm:text-xl">
+            <span className="font-extrabold tracking-tight text-white text-base sm:text-lg xl:text-xl">
               Elvora Vision
             </span>
-            <span className="text-[10px] font-semibold tracking-widest uppercase text-cyan-400 hidden sm:block">
+            <span className="text-[10px] font-semibold tracking-widest uppercase text-cyan-400 hidden xl:block">
               Building Digital Excellence
             </span>
           </div>
         </button>
 
-        {/* Zone 2: Desktop 4-5 concise single-line nav links */}
-        <nav className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-slate-300">
+        {/* Zone 2: Desktop concise single-line nav links */}
+        <nav className="hidden lg:flex items-center gap-3 xl:gap-5 2xl:gap-7 text-xs xl:text-sm font-medium text-slate-300 min-w-0">
           <button
             onClick={() => handleLinkClick('home')}
             className={`whitespace-nowrap shrink-0 hover:text-white transition-colors cursor-pointer py-2 ${
@@ -132,14 +134,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: Desktop Action Buttons & Currency */}
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden lg:flex items-center gap-2 xl:gap-2.5 shrink-0">
           {/* Currency Switcher */}
-          <div className="relative flex items-center bg-[#131625] border border-white/10 rounded-lg px-2 py-1 text-xs text-slate-300">
-            <Globe className="w-3.5 h-3.5 mr-1.5 text-slate-400" />
+          <div className="relative flex items-center bg-[#131625] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-300">
+            <Globe className="w-3.5 h-3.5 mr-1 text-slate-400 shrink-0" />
             <select
               value={currency}
               onChange={(e) => onCurrencyChange(e.target.value as CurrencyCode)}
-              className="bg-transparent border-none text-slate-200 text-xs font-medium focus:outline-none cursor-pointer pr-1"
+              className="bg-transparent border-none text-slate-200 text-xs font-medium focus:outline-none cursor-pointer pr-0.5"
               aria-label="Select Currency"
             >
               {(Object.keys(CURRENCIES) as CurrencyCode[]).map((c) => (
@@ -153,11 +155,39 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* In-App PWA Install Button (only visible when installable / iOS) */}
           <PWAInstallButton variant="navbar" />
 
+          {/* Notification Bell Button (Desktop) */}
+          {onOpenNotificationPrompt && (
+            <button
+              type="button"
+              onClick={onOpenNotificationPrompt}
+              className="relative min-w-[36px] min-h-[36px] p-2 text-slate-200 hover:text-white bg-[#131625] hover:bg-[#1a1f36] border border-white/10 rounded-lg transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Enable or manage notifications"
+              title={
+                notificationPermission === 'granted'
+                  ? 'Live Notifications Active'
+                  : 'Enable Live Notifications'
+              }
+            >
+              <BellRing
+                className={`w-4 h-4 ${
+                  notificationPermission === 'granted'
+                    ? 'text-emerald-400'
+                    : notificationPermission === 'denied'
+                    ? 'text-amber-400'
+                    : 'text-blue-400'
+                }`}
+              />
+              {notificationPermission !== 'granted' && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 animate-pulse ring-2 ring-[#131625]" />
+              )}
+            </button>
+          )}
+
           {/* Customer Account / Continue with Google */}
           {onOpenAccount && (
             <button
               onClick={onOpenAccount}
-              className="inline-flex items-center gap-2 px-3 py-1.5 min-h-[36px] text-xs font-medium text-slate-200 hover:text-white bg-[#131625] hover:bg-[#1a1f36] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 min-h-[36px] text-xs font-medium text-slate-200 hover:text-white bg-[#131625] hover:bg-[#1a1f36] border border-white/10 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in or create customer account'}
             >
               {customerUser ? (
@@ -165,6 +195,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <img
                     src={accountPhoto}
                     alt={accountFirstName}
+                    width={16}
+                    height={16}
+                    decoding="async"
                     className="w-4 h-4 rounded-full object-cover shrink-0"
                     referrerPolicy="no-referrer"
                   />
@@ -183,22 +216,56 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Primary Action Button */}
           <button
             onClick={() => handleLinkClick('marketplace')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-sm hover:shadow-blue-500/25 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 xl:px-4 py-2 min-h-[36px] text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-sm hover:shadow-blue-500/25 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Browse Websites</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
 
-        {/* Mobile View: Customer Account Icon + Hamburger Menu Button */}
-        <div className="flex md:hidden items-center gap-2 shrink-0">
+        {/* Mobile & Tablet View: Notification Bell + Customer Account Icon + Hamburger Menu Button */}
+        <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+          {onOpenNotificationPrompt && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenNotificationPrompt();
+              }}
+              className="relative min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-slate-200 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center"
+              aria-label="Enable or manage live notifications"
+              title={
+                notificationPermission === 'granted'
+                  ? 'Notifications Active'
+                  : 'Enable Live Notifications'
+              }
+            >
+              <BellRing
+                className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                  notificationPermission === 'granted'
+                    ? 'text-emerald-400'
+                    : notificationPermission === 'denied'
+                    ? 'text-amber-400'
+                    : 'text-blue-400'
+                }`}
+              />
+              <span
+                className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-[#08090E] ${
+                  notificationPermission === 'granted'
+                    ? 'bg-emerald-400'
+                    : 'bg-blue-500 animate-pulse'
+                }`}
+              />
+            </button>
+          )}
+
           {onOpenAccount && (
             <button
               onClick={() => {
                 setMobileMenuOpen(false);
                 onOpenAccount();
               }}
-              className="min-w-[44px] min-h-[44px] p-2 text-slate-200 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center relative"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-slate-200 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center relative"
               aria-label={customerUser ? `Customer Account (${accountDisplayName})` : 'Sign in to Customer Account'}
               title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in with Google'}
             >
@@ -207,6 +274,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <img
                     src={accountPhoto}
                     alt={accountFirstName}
+                    width={24}
+                    height={24}
+                    decoding="async"
                     className="w-6 h-6 rounded-full object-cover ring-1 ring-blue-400/60"
                     referrerPolicy="no-referrer"
                   />
@@ -226,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="min-w-[44px] min-h-[44px] p-2 text-slate-300 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center"
+            className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-slate-300 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer flex items-center justify-center"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -247,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Drawer with ALL buttons inside & auto-close on selection */}
       {mobileMenuOpen && (
         <div
-          className="md:hidden border-b border-white/10 bg-[#0a0c16]/98 backdrop-blur-2xl px-4 pt-4 pb-6 space-y-4 animate-in slide-in-from-top-3 duration-200 shadow-2xl max-h-[calc(100vh-4rem)] overflow-y-auto overscroll-contain"
+          className="lg:hidden border-b border-white/10 bg-[#0a0c16]/98 backdrop-blur-2xl px-4 pt-4 pb-6 space-y-4 animate-in slide-in-from-top-3 duration-200 shadow-2xl max-h-[calc(100vh-4rem)] overflow-y-auto overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
@@ -358,6 +428,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <img
                       src={accountPhoto}
                       alt={accountFirstName}
+                      width={20}
+                      height={20}
+                      decoding="async"
                       className="w-5 h-5 rounded-full object-cover shrink-0"
                       referrerPolicy="no-referrer"
                     />

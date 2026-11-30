@@ -1,5 +1,36 @@
 // Image URL resolution and professional SVG fallback generator for Elvora Vision
 
+const RESPONSIVE_WEBP_MAP: Record<string, { srcSet: string; defaultSrc: string }> = {
+  '/assets/images/agency_hero_banner.jpg': {
+    srcSet: '/assets/images/agency_hero_banner-480w.webp 480w, /assets/images/agency_hero_banner-768w.webp 768w, /assets/images/agency_hero_banner-1200w.webp 1200w',
+    defaultSrc: '/assets/images/agency_hero_banner-768w.webp',
+  },
+  '/assets/images/elvora_hero_banner.jpg': {
+    srcSet: '/assets/images/elvora_hero_banner-480w.webp 480w, /assets/images/elvora_hero_banner-768w.webp 768w, /assets/images/elvora_hero_banner-1200w.webp 1200w',
+    defaultSrc: '/assets/images/elvora_hero_banner-768w.webp',
+  },
+  '/assets/images/hero_showcase_dark_1792311614014.jpg': {
+    srcSet: '/assets/images/hero_showcase_dark_1792311614014-480w.webp 480w, /assets/images/hero_showcase_dark_1792311614014-768w.webp 768w, /assets/images/hero_showcase_dark_1792311614014-1200w.webp 1200w',
+    defaultSrc: '/assets/images/hero_showcase_dark_1792311614014-768w.webp',
+  },
+  '/assets/images/ecommerce_luxury_store_1792311614226.jpg': {
+    srcSet: '/assets/images/ecommerce_luxury_store_1792311614226-480w.webp 480w, /assets/images/ecommerce_luxury_store_1792311614226-960w.webp 960w',
+    defaultSrc: '/assets/images/ecommerce_luxury_store_1792311614226-480w.webp',
+  },
+  '/assets/images/fashion_brand_website_1792311615530.jpg': {
+    srcSet: '/assets/images/fashion_brand_website_1792311615530-480w.webp 480w, /assets/images/fashion_brand_website_1792311615530-960w.webp 960w',
+    defaultSrc: '/assets/images/fashion_brand_website_1792311615530-480w.webp',
+  },
+  '/assets/images/real_estate_luxury_web_1792311614353.jpg': {
+    srcSet: '/assets/images/real_estate_luxury_web_1792311614353-480w.webp 480w, /assets/images/real_estate_luxury_web_1792311614353-960w.webp 960w',
+    defaultSrc: '/assets/images/real_estate_luxury_web_1792311614353-480w.webp',
+  },
+  '/assets/images/saas_analytics_platform_1792311615607.jpg': {
+    srcSet: '/assets/images/saas_analytics_platform_1792311615607-480w.webp 480w, /assets/images/saas_analytics_platform_1792311615607-960w.webp 960w',
+    defaultSrc: '/assets/images/saas_analytics_platform_1792311615607-480w.webp',
+  },
+};
+
 export function resolveImageUrl(url?: string): string {
   if (!url || typeof url !== 'string' || !url.trim()) {
     return '';
@@ -18,6 +49,13 @@ export function resolveImageUrl(url?: string): string {
   }
 
   return clean;
+}
+
+export function getResponsiveWebpSources(url?: string): { srcSet: string; defaultSrc: string } | null {
+  const resolved = resolveImageUrl(url);
+  if (!resolved) return null;
+  const base = resolved.split('?')[0];
+  return RESPONSIVE_WEBP_MAP[base] || null;
 }
 
 // Generate high-fidelity SVG preview placeholder for missing/loading demo website images

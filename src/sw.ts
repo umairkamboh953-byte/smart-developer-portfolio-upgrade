@@ -49,6 +49,18 @@ registerRoute(
   'GET'
 );
 
+registerRoute(
+  ({ url }) => url.pathname.startsWith('/assets/images/'),
+  new CacheFirst({
+    cacheName: 'elvora-images-cache',
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 }),
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+    ],
+  }),
+  'GET'
+);
+
 interface PushPayload {
   title?: string;
   body?: string;

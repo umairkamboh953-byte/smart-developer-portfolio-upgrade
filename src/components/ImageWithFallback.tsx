@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { resolveImageUrl, getCategoryPlaceholderSvg } from '../utils/imageUtils';
+import { resolveImageUrl, getCategoryPlaceholderSvg, getResponsiveWebpSources } from '../utils/imageUtils';
 
 interface ImageWithFallbackProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   category?: string;
   title?: string;
   fallbackSrc?: string;
+  sizes?: string;
 }
 
 export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
@@ -15,6 +16,10 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   className = '',
   fallbackSrc,
   loading = 'lazy',
+  decoding = 'async',
+  width = 1200,
+  height = 896,
+  sizes = '(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 380px',
   ...props
 }) => {
   const [resolvedSrc, setResolvedSrc] = useState<string>(() => resolveImageUrl(src));
@@ -38,16 +43,32 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
     ? (fallbackSrc || getCategoryPlaceholderSvg(category, title || alt))
     : resolvedSrc;
 
-  return (
+  const webpSources = !hasError ? getResponsiveWebpSources(currentSrc) : null;
+
+  const imgElement = (
     <img
-      src={currentSrc}
+      src={webpSources ? webpSources.defaultSrc : currentSrc}
       alt={alt}
       loading={loading}
+      decoding={decoding}
+      width={width}
+      height={height}
       referrerPolicy="no-referrer"
       onError={handleError}
       onLoad={() => setIsLoaded(true)}
-      className={`${className} ${!isLoaded && !hasError ? 'animate-pulse bg-slate-900' : ''}`}
+      className={`${className} ${!isLoaded && !hasError ? 'bg-slate-900' : ''}`}
       {...props}
     />
   );
+
+  if (webpSources) {
+    return (
+      <picture className="block w-full h-full">
+        <source type="image/webp" srcSet={webpSources.srcSet} sizes={sizes} />
+        {imgElement}
+      </picture>
+    );
+  }
+
+  return imgElement;
 };

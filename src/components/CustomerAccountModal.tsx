@@ -16,11 +16,16 @@ import {
   Radio,
   Search,
   BellRing,
-  BellOff
+  BellOff,
+  RefreshCw,
+  Clock,
+  Check,
+  XCircle
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
-import { CustomerProfile, PurchaseOrder, CustomInquiry } from '../types';
+import { CustomerProfile, PurchaseOrder, CustomInquiry, OrderStatus } from '../types';
 import { firestoreService, resolveOrderStatus } from '../utils/firestoreService';
+import { CURRENCIES } from '../utils/currency';
 import {
   getNotificationPermissionState,
   subscribeUserToNotifications,
@@ -52,6 +57,10 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [refreshingOrders, setRefreshingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [orderSortBy, setOrderSortBy] = useState<'newest' | 'oldest' | 'amount'>('newest');
   const [inquiries, setInquiries] = useState<CustomInquiry[]>([]);
 
   const [displayName, setDisplayName] = useState('');
@@ -77,22 +86,46 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
     setCountry(customerProfile?.country || 'Pakistan');
   }, [customerProfile, firebaseUser]);
 
+  const fetchOrderHistory = async (uid: string, manual = false) => {
+    if (manual) {
+      setRefreshingOrders(true);
+    } else {
+      setOrdersLoading(true);
+    }
+    setOrdersError(null);
+    try {
+      const fetched = await firestoreService.getCustomerOrders(uid);
+      setOrders(fetched);
+    } catch (err: any) {
+      setOrdersError(err?.message || 'Unable to load order history.');
+    } finally {
+      setOrdersLoading(false);
+      setRefreshingOrders(false);
+    }
+  };
+
   useEffect(() => {
     if (!firebaseUser?.uid) {
       setOrders([]);
       setInquiries([]);
+      setOrdersError(null);
       return;
     }
 
-    setOrdersLoading(true);
+    fetchOrderHistory(firebaseUser.uid);
+
     const unsubOrders = firestoreService.subscribeCustomerOrders(
       firebaseUser.uid,
       (items) => {
         setOrders(items);
         setOrdersLoading(false);
+        setOrdersError(null);
       },
-      () => {
+      (err: any) => {
         setOrdersLoading(false);
+        if (err?.message) {
+          setOrdersError(err.message);
+        }
       }
     );
 
@@ -345,172 +378,311 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
             </div>
 
             {/* Section Switcher */}
-            <div className="grid grid-cols-3 gap-2 p-1 bg-[#121628] border border-white/10 rounded-xl text-xs">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1 bg-[#121628] border border-white/10 rounded-xl text-[11px] sm:text-xs">
               <button
                 type="button"
                 onClick={() => setActiveTab('orders')}
-                className={`min-h-[40px] px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[40px] px-2 sm:px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'orders'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Orders ({orders.length})</span>
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>Order History</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-mono">
+                  {orders.length}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('inquiries')}
-                className={`min-h-[40px] px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[40px] px-2 sm:px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'inquiries'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Inquiries ({inquiries.length})</span>
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>Inquiries</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-mono">
+                  {inquiries.length}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('profile')}
-                className={`min-h-[40px] px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[40px] px-2 sm:px-3 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'profile'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5" />
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>Profile</span>
               </button>
             </div>
 
-            {/* TAB 1: ORDERS */}
+            {/* TAB 1: ORDER HISTORY */}
             {activeTab === 'orders' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <div className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                   <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
                     <Radio className="w-3 h-3 animate-pulse" />
-                    Live order updates enabled
+                    Live order status sync active
                   </span>
-                  {onOpenOrderTracker && (
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenOrderTracker();
-                      }}
-                      className="text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
+                      onClick={() => firebaseUser?.uid && fetchOrderHistory(firebaseUser.uid, true)}
+                      disabled={refreshingOrders || ordersLoading}
+                      className="inline-flex items-center gap-1 text-slate-300 hover:text-white disabled:opacity-50 font-medium cursor-pointer"
                     >
-                      Track by Order ID →
+                      <RefreshCw className={`w-3 h-3 ${refreshingOrders ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
                     </button>
+                    {onOpenOrderTracker && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenOrderTracker();
+                        }}
+                        className="text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
+                      >
+                        Track by Order ID →
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {ordersError && (
+                  <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-200 text-xs flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{ordersError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter orders by status">
+                    {(['All', 'Pending', 'In Progress', 'Completed', 'Cancelled'] as const).map((statusOption) => {
+                      const count =
+                        statusOption === 'All'
+                          ? orders.length
+                          : orders.filter((o) => resolveOrderStatus(o) === statusOption).length;
+                      if (statusOption === 'Cancelled' && count === 0) return null;
+                      return (
+                        <button
+                          key={statusOption}
+                          type="button"
+                          onClick={() => setOrderStatusFilter(statusOption)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            orderStatusFilter === statusOption
+                              ? 'bg-blue-600/25 text-blue-200 border-blue-500/50 shadow-sm'
+                              : 'bg-[#121628] text-slate-400 hover:text-white border-white/10'
+                          }`}
+                        >
+                          {statusOption} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {orders.length > 1 && (
+                    <select
+                      value={orderSortBy}
+                      onChange={(e) => setOrderSortBy(e.target.value as 'newest' | 'oldest' | 'amount')}
+                      aria-label="Sort orders"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#121628] border border-white/10 text-[11px] font-medium text-slate-300 focus:outline-none focus:border-blue-500 cursor-pointer self-start sm:self-auto shrink-0"
+                    >
+                      <option value="newest">Sort: Newest First</option>
+                      <option value="oldest">Sort: Oldest First</option>
+                      <option value="amount">Sort: Highest Amount</option>
+                    </select>
                   )}
                 </div>
 
                 {ordersLoading ? (
                   <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-400">
                     <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-                    <span>Loading your orders...</span>
+                    <span>Loading your order history...</span>
                   </div>
                 ) : orders.length === 0 ? (
                   <div className="p-6 rounded-2xl bg-[#121628] border border-white/10 text-center space-y-2">
                     <ShoppingBag className="w-7 h-7 text-slate-500 mx-auto" />
-                    <div className="text-sm font-semibold text-white">No account orders yet</div>
+                    <div className="text-sm font-semibold text-white">No past purchases yet</div>
                     <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                      Any website package you order while signed in will appear here automatically with live status and downloads.
+                      Any website package you order while signed in will appear here automatically with live order status updates and downloads.
                     </p>
                   </div>
-                ) : (
-                  <div className="space-y-3">
-                    {orders.map((order) => {
-                      const status = resolveOrderStatus(order);
-                      const canDownload =
-                        order.paymentStatus === 'Verified & Paid' &&
-                        (order.deliveryStatus === 'Delivered' || status === 'Completed') &&
-                        Boolean(order.downloadLink);
+                ) : (() => {
+                  const filteredOrders = orders
+                    .filter((order) =>
+                      orderStatusFilter === 'All' ? true : resolveOrderStatus(order) === orderStatusFilter
+                    )
+                    .sort((a, b) => {
+                      if (orderSortBy === 'oldest') {
+                        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+                      }
+                      if (orderSortBy === 'amount') {
+                        return Number(b.amount || 0) - Number(a.amount || 0);
+                      }
+                      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                    });
 
-                      return (
-                        <div
-                          key={order.orderNumber}
-                          className="p-4 rounded-2xl bg-[#121628] border border-white/10 space-y-3 text-xs"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="space-y-0.5 min-w-0">
-                              <div className="font-bold text-white text-sm truncate">
-                                {order.websiteTitle}
-                              </div>
-                              <div className="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5">
-                                <span>{order.orderNumber}</span>
-                                <span>·</span>
-                                <span>{new Date(order.createdAt).toLocaleDateString()}</span>
-                                <span>·</span>
-                                <span>{order.licenseType}</span>
-                              </div>
-                            </div>
-                            <span
-                              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
-                                status === 'Completed'
-                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                  : status === 'In Progress'
-                                  ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                                  : status === 'Cancelled'
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                              }`}
-                            >
-                              {status}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-white/5 text-[11px]">
-                            <div>
-                              <span className="text-slate-500 block">Amount</span>
-                              <span className="text-white font-mono font-semibold">
-                                {order.currency === 'PKR' ? '₨' : '$'}
-                                {Number(order.amount || 0).toLocaleString()} {order.currency}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-slate-500 block">Payment</span>
-                              <span
-                                className={
-                                  order.paymentStatus === 'Verified & Paid'
-                                    ? 'text-emerald-400 font-semibold'
-                                    : order.paymentStatus === 'Rejected'
-                                    ? 'text-rose-400 font-semibold'
-                                    : 'text-amber-400 font-semibold'
-                                }
-                              >
-                                {order.paymentStatus}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-slate-500 block">Delivery</span>
-                              <span className="text-slate-200 font-medium">{order.deliveryStatus}</span>
-                            </div>
-                          </div>
-
-                          {order.deliveryPackageNotes && order.paymentStatus === 'Verified & Paid' && (
-                            <p className="text-[11px] text-slate-300 bg-black/30 rounded-xl p-2.5 border border-white/5 whitespace-pre-line">
-                              {order.deliveryPackageNotes}
-                            </p>
-                          )}
-
-                          {canDownload && (
-                            <a
-                              href={order.downloadLink}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold transition-colors"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download Source Code Package</span>
-                            </a>
-                          )}
+                  if (filteredOrders.length === 0) {
+                    return (
+                      <div className="p-6 rounded-2xl bg-[#121628] border border-white/10 text-center space-y-2.5">
+                        <div className="text-sm font-semibold text-white">
+                          No {orderStatusFilter} orders found
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        <p className="text-xs text-slate-400">
+                          You currently have no purchases with status "{orderStatusFilter}".
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setOrderStatusFilter('All')}
+                          className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          Show All Orders ({orders.length})
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-3">
+                      {filteredOrders.map((order) => {
+                        const status = resolveOrderStatus(order);
+                        const currencySymbol =
+                          CURRENCIES[order.currency as keyof typeof CURRENCIES]?.symbol || `${order.currency} `;
+                        const canDownload =
+                          order.paymentStatus === 'Verified & Paid' &&
+                          (order.deliveryStatus === 'Delivered' || status === 'Completed') &&
+                          Boolean(order.downloadLink);
+                        const stepIdx =
+                          status === 'Completed' ? 3 : status === 'In Progress' ? 2 : status === 'Pending' ? 1 : 0;
+
+                        return (
+                          <div
+                            key={order.orderNumber}
+                            className="p-4 rounded-2xl bg-[#121628] border border-white/10 space-y-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="font-bold text-white text-sm truncate">
+                                  {order.websiteTitle}
+                                </div>
+                                <div className="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-1.5">
+                                  <span>{order.orderNumber}</span>
+                                  <span>·</span>
+                                  <span>{new Date(order.createdAt).toLocaleDateString()}</span>
+                                  <span>·</span>
+                                  <span>{order.licenseType}</span>
+                                </div>
+                              </div>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
+                                  status === 'Completed'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : status === 'In Progress'
+                                    ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                                    : status === 'Cancelled'
+                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                }`}
+                              >
+                                {status === 'Completed' ? (
+                                  <Check className="w-3 h-3" />
+                                ) : status === 'Cancelled' ? (
+                                  <XCircle className="w-3 h-3" />
+                                ) : status === 'In Progress' ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Clock className="w-3 h-3" />
+                                )}
+                                <span>{status}</span>
+                              </span>
+                            </div>
+
+                            {status !== 'Cancelled' && (
+                              <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[10px]">
+                                <div className={`px-2 py-1 rounded-md border text-center font-medium ${stepIdx >= 1 ? 'bg-blue-600/15 border-blue-500/30 text-blue-200' : 'bg-black/20 border-white/5 text-slate-500'}`}>
+                                  1. Pending
+                                </div>
+                                <div className={`px-2 py-1 rounded-md border text-center font-medium ${stepIdx >= 2 ? 'bg-blue-600/20 border-blue-500/40 text-blue-200' : 'bg-black/20 border-white/5 text-slate-500'}`}>
+                                  2. In Progress
+                                </div>
+                                <div className={`px-2 py-1 rounded-md border text-center font-medium ${stepIdx >= 3 ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-black/20 border-white/5 text-slate-500'}`}>
+                                  3. Completed
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/5 text-[11px]">
+                              <div>
+                                <span className="text-slate-500 block">Amount</span>
+                                <span className="text-white font-mono font-semibold">
+                                  {currencySymbol}
+                                  {Number(order.amount || 0).toLocaleString()} {order.currency}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Payment</span>
+                                <span
+                                  className={
+                                    order.paymentStatus === 'Verified & Paid'
+                                      ? 'text-emerald-400 font-semibold'
+                                      : order.paymentStatus === 'Rejected'
+                                      ? 'text-rose-400 font-semibold'
+                                      : 'text-amber-400 font-semibold'
+                                  }
+                                >
+                                  {order.paymentStatus}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Delivery</span>
+                                <span className="text-slate-200 font-medium">{order.deliveryStatus}</span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Method</span>
+                                <span className="text-slate-300 font-medium truncate block">
+                                  {order.preferredPaymentMethod || 'Bank Transfer'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {Array.isArray(order.customizationAddons) && order.customizationAddons.length > 0 && (
+                              <div className="text-[11px] text-slate-300 bg-black/20 rounded-xl px-3 py-2 border border-white/5">
+                                <span className="text-slate-500 font-medium">Add-ons: </span>
+                                <span>{order.customizationAddons.join(', ')}</span>
+                              </div>
+                            )}
+
+                            {order.deliveryPackageNotes && order.paymentStatus === 'Verified & Paid' && (
+                              <p className="text-[11px] text-slate-300 bg-black/30 rounded-xl p-2.5 border border-white/5 whitespace-pre-line">
+                                {order.deliveryPackageNotes}
+                              </p>
+                            )}
+
+                            {canDownload && (
+                              <a
+                                href={order.downloadLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold transition-colors"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Download Source Code Package</span>
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

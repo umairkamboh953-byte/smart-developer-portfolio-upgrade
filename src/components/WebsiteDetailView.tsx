@@ -234,7 +234,7 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
                 className="w-full min-h-[44px] py-3.5 px-4 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Buy Source Code ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
+                <span>Buy Website ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
               </button>
 
               <button

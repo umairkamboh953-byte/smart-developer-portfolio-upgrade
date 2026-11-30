@@ -23,17 +23,41 @@ export default defineConfig(() => {
           'apple-touch-icon.png',
         ],
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
-          globIgnores: ['**/image_2ffb590b.png', '**/image_41a0f947.png'],
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,webmanifest}'],
+          globIgnores: [
+            '**/assets/aistudio/**',
+            '**/assets/images/*-960w.webp',
+            '**/assets/images/*-1200w.webp',
+            '**/assets/images/elvora-logo-256.webp',
+            '**/assets/images/cute-robot-fallback-160.webp',
+            '**/firebase-vendor-*.js',
+            '**/AdminDashboard-*.js',
+            '**/LiveDemoModal-*.js',
+          ],
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
-          navigateFallback: 'index.html',
+          enabled: false,
         },
       }),
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('node_modules/scheduler')) {
+              return 'react-vendor';
+            }
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'firebase-vendor';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'icons-vendor';
+            }
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(process.cwd(), '.'),

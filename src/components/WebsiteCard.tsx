@@ -12,7 +12,7 @@ interface WebsiteCardProps {
   onBuy: (listing: WebsiteListing) => void;
 }
 
-export const WebsiteCard: React.FC<WebsiteCardProps> = ({
+export const WebsiteCard: React.FC<WebsiteCardProps> = React.memo(({
   listing,
   currency,
   onLiveDemo,
@@ -29,6 +29,9 @@ export const WebsiteCard: React.FC<WebsiteCardProps> = ({
           category={listing.category}
           title={listing.title}
           loading="lazy"
+          width={1200}
+          height={896}
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 380px"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         {/* Subtle dark gradient scrim */}
@@ -111,11 +114,11 @@ export const WebsiteCard: React.FC<WebsiteCardProps> = ({
               className="w-full min-h-[44px] py-2 px-2.5 sm:px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-sm hover:shadow-blue-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span>Buy Code</span>
+              <span>Buy Website</span>
             </button>
           </div>
         </div>
       </div>
     </div>
   );
-};
+});

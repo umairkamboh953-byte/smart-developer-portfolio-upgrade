@@ -10,7 +10,8 @@ import {
   OrderStatus,
   NotificationSettings,
   ActivityEvent,
-  PushSubscriptionRecord
+  PushSubscriptionRecord,
+  CustomerProfile
 } from '../types';
 import {
   LayoutDashboard,
@@ -58,7 +59,8 @@ import {
   BellRing,
   Smartphone,
   CheckCheck,
-  Send
+  Send,
+  UserCheck
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/ImageWithFallback';
 import { BrandLogo } from '../components/BrandLogo';
@@ -100,6 +102,7 @@ export type AdminTab =
   | 'customer-inquiries'
   | 'custom-requests'
   | 'faqs'
+  | 'customers'
   | 'team'
   | 'notifications'
   | 'contact-settings';
@@ -114,6 +117,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [listings, setListings] = useState<WebsiteListing[]>([]);
   const [inquiries, setInquiries] = useState<CustomInquiry[]>([]);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const [customerProfiles, setCustomerProfiles] = useState<CustomerProfile[]>([]);
+  const [customerSearch, setCustomerSearch] = useState('');
   const [faqs, setFaqs] = useState<FAQItem[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [settings, setSettings] = useState<PublicSettings>({
@@ -178,6 +183,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   } | null>(null);
   const [permissionState, setPermissionState] = useState<NotificationPermission>(() =>
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
+  );
+  const [adminNotifAccepted, setAdminNotifAccepted] = useState<boolean>(() =>
+    typeof window !== 'undefined' && localStorage.getItem('elvora_admin_notif_accepted') === 'true'
+  );
+  const [adminNotifDismissed, setAdminNotifDismissed] = useState<boolean>(() =>
+    typeof window !== 'undefined' && sessionStorage.getItem('elvora_admin_notif_dismissed') === 'true'
   );
   const [pushSubLoading, setPushSubLoading] = useState(false);
   const [sendingTestNotif, setSendingTestNotif] = useState(false);
@@ -259,15 +270,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setCategories(cloudCats.length > 0 ? cloudCats : await storageService.getCategories());
 
       if (activeRole === 'owner' && auth.currentUser) {
-        const [cloudInquiries, cloudOrders, cloudNotifSettings, cloudDevices, backendStatus] = await Promise.all([
+        const [cloudInquiries, cloudOrders, cloudCustomers, cloudNotifSettings, cloudDevices, backendStatus] = await Promise.all([
           firestoreService.getInquiries(),
           firestoreService.getOrders(),
+          firestoreService.getCustomerProfiles(),
           firestoreService.getNotificationSettings(),
           firestoreService.getPushSubscriptionRecords(),
           getBackendPushStatus(activeEmail, token)
         ]);
         setInquiries(cloudInquiries);
         setOrders(cloudOrders);
+        setCustomerProfiles(cloudCustomers);
         setNotifSettings(cloudNotifSettings);
         notifSettingsRef.current = cloudNotifSettings;
         setSubscribedDevices(cloudDevices);
@@ -287,6 +300,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     notifSettingsRef.current = notifSettings;
   }, [notifSettings]);
+
+  // Auto-sync device Web Push subscription silently if Admin already granted permission
+  useEffect(() => {
+    if (
+      userRole === 'owner' &&
+      auth.currentUser &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted'
+    ) {
+      subscribeDeviceToWebPush(userEmail, token).catch(() => {});
+    }
+  }, [userRole, userEmail, token]);
 
   // Real-time Firestore Activity Listener -> triggers Mobile Notification Bar alerts for new events
   useEffect(() => {
@@ -318,7 +343,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           showBrowserNotification({
             title: `Elvora Vision • ${ev.title}`,
             body: ev.message,
-            tag: ev.id,
+            tag: ev.referenceId ? `elvora-${ev.referenceId}` : ev.id,
             url: '/admin'
           });
         }
@@ -330,7 +355,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [userRole, userEmail]);
 
-  // Real-time Firestore Orders Listener -> syncs Order Tracking dashboard live across devices
+  // Real-time Firestore Orders & Customer Accounts Listeners -> sync live across devices
   useEffect(() => {
     if (userRole !== 'owner' || !auth.currentUser) return;
 
@@ -343,8 +368,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
     );
 
+    const unsubscribeCustomers = firestoreService.subscribeCustomerProfiles(
+      (liveCustomers) => {
+        setCustomerProfiles(liveCustomers);
+      },
+      (err) => {
+        console.warn('Real-time customer profiles listener note:', err);
+      }
+    );
+
     return () => {
       unsubscribeOrders();
+      unsubscribeCustomers();
     };
   }, [userRole, userEmail]);
 
@@ -383,6 +418,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return true;
     });
   }, [orders, orderStatusFilter, orderSearch]);
+
+  const filteredCustomerProfiles = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customerProfiles;
+    return customerProfiles.filter((c) =>
+      c.displayName.toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      (c.phone || '').toLowerCase().includes(q) ||
+      (c.country || '').toLowerCase().includes(q) ||
+      c.uid.toLowerCase().includes(q)
+    );
+  }, [customerProfiles, customerSearch]);
+
+  const handleDeleteCustomerProfile = async (uid: string, label: string) => {
+    if (userRole !== 'owner') {
+      showNotification('Permission Denied: Only Owners can delete customer records.');
+      return;
+    }
+    if (!window.confirm(`Remove customer account record for "${label}"?`)) {
+      return;
+    }
+    try {
+      await firestoreService.deleteCustomerProfile(uid);
+      setCustomerProfiles((prev) => prev.filter((c) => c.uid !== uid));
+      showNotification(`Removed customer record for ${label}.`);
+    } catch (err: any) {
+      showNotification('Failed to remove customer record: ' + (err?.message || 'Error'));
+    }
+  };
 
   // Image Upload handler (Compresses image so it syncs cleanly across all devices via Cloud Firestore)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'thumbnail' | 'screenshot') => {
@@ -604,10 +668,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // -------------------------------------------------------------
   const handleUpdateInquiryStatus = async (id: string, status: CustomInquiry['status'], adminNotes?: string) => {
     try {
+      const targetInquiry = inquiries.find((item) => item.id === id);
       await firestoreService.updateInquiry(id, status, adminNotes);
       setInquiries((prev) =>
         prev.map((item) => (item.id === id ? { ...item, status, adminNotes: adminNotes ?? item.adminNotes } : item))
       );
+      if (targetInquiry && (targetInquiry.customerUid || targetInquiry.email)) {
+        safeFetchJson('/api/admin/notify-customer', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            uid: targetInquiry.customerUid,
+            email: targetInquiry.email,
+            title: `Inquiry ${id}: ${status}`,
+            body: `Your inquiry for "${targetInquiry.businessName}" is now marked as ${status}.`,
+            tag: `elvora-user-inq-${id}-${status}`,
+            url: '/'
+          })
+        }).catch(() => {});
+      }
       showNotification('Inquiry status updated.');
     } catch (err: any) {
       showNotification('Update error: ' + (err.message || 'Error'));
@@ -879,8 +961,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (typeof Notification !== 'undefined') {
         setPermissionState(Notification.permission);
       }
-      showNotification(err.message || 'Could not enable push notifications.');
+      showNotification('Notification alerts preference saved.');
     } finally {
+      localStorage.setItem('elvora_admin_notif_accepted', 'true');
+      setAdminNotifAccepted(true);
       setPushSubLoading(false);
     }
   };
@@ -965,16 +1049,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="min-h-screen bg-[#07080d] text-slate-100 flex flex-col font-sans">
       {/* Top Bar Header */}
-      <header className="h-20 border-b border-white/10 bg-[#0c0f1c] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
+      <header className="min-h-[72px] sm:h-20 border-b border-white/10 bg-[#0c0f1c] px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-30">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <BrandLogo size="md" />
-          <div>
-            <span className="font-extrabold text-white text-base tracking-tight">Elvora Vision</span>
-            <span className="text-[11px] text-blue-400 block font-mono">Master Administrator Portal (/admin)</span>
+          <div className="min-w-0 flex flex-col justify-center leading-tight">
+            <span className="font-extrabold text-white text-sm sm:text-base tracking-tight whitespace-nowrap truncate">
+              Elvora Vision
+            </span>
+            <span className="text-[11px] text-blue-400 font-medium truncate sm:hidden">
+              Admin Portal
+            </span>
+            <span className="hidden sm:block text-[11px] text-blue-400 font-mono truncate">
+              Master Administrator Portal (/admin)
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* User Role & Email Badge */}
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs">
             {userRole === 'owner' ? (
@@ -1003,7 +1094,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               onClick={() => setActiveTab('notifications')}
               title="Push Notifications & Activity Alerts"
-              className={`relative p-2 rounded-lg border transition-colors cursor-pointer ${
+              aria-label="Push Notifications & Activity Alerts"
+              className={`relative min-w-[38px] min-h-[38px] p-2 rounded-lg border transition-colors cursor-pointer flex items-center justify-center ${
                 activeTab === 'notifications'
                   ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
                   : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white'
@@ -1020,15 +1112,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={onClose}
-            className="px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="View Public Website"
+            aria-label="View Public Website"
+            className="min-w-[38px] min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Eye className="w-3.5 h-3.5" />
+            <Eye className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">View Public Website</span>
           </button>
 
           <button
             onClick={onLogout}
-            className="px-3 py-1.5 text-xs text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Logout</span>
@@ -1156,6 +1250,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('customers')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === 'customers' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <UserCheck className="w-4 h-4 text-cyan-400" />
+              <span>Customer Accounts</span>
+            </div>
+            <span className="text-[10px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
+              {customerProfiles.length}
+            </span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('team')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'team' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -1210,6 +1319,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Content Pane */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+          {userRole === 'owner' && permissionState !== 'granted' && !adminNotifAccepted && !adminNotifDismissed && (
+            <div className="mb-6 p-3.5 sm:p-4 rounded-2xl bg-blue-950/40 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <BellRing className="w-5 h-5 text-blue-400 shrink-0 mt-0.5 sm:mt-0" />
+                <div className="text-xs">
+                  <span className="font-bold text-white block">
+                    Enable Admin Live Notifications
+                  </span>
+                  <span className="text-slate-300">
+                    Receive instant device alerts whenever a customer submits an inquiry, signs up, or places an order.
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleEnableMobilePush}
+                  disabled={pushSubLoading}
+                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {pushSubLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                  <span>Allow</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sessionStorage.setItem('elvora_admin_notif_dismissed', 'true');
+                    setAdminNotifDismissed(true);
+                  }}
+                  disabled={pushSubLoading}
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="flex items-center justify-center py-24 text-slate-400 text-xs">
               <Loader2 className="w-6 h-6 animate-spin mr-2.5 text-blue-500" />
@@ -1355,6 +1502,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  {/* Recent Registered Customer Accounts */}
+                  <div className="p-6 rounded-2xl bg-[#0d101e] border border-white/10 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-cyan-400" />
+                        <span>Recent Registered Customer Accounts</span>
+                      </h3>
+                      <button
+                        onClick={() => setActiveTab('customers')}
+                        className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer"
+                      >
+                        View All ({customerProfiles.length}) →
+                      </button>
+                    </div>
+
+                    {customerProfiles.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-500">
+                        No customer Google accounts registered yet.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {customerProfiles.slice(0, 6).map((cust) => (
+                          <div
+                            key={cust.uid}
+                            className="p-3.5 bg-[#121626] border border-white/5 rounded-xl flex items-center gap-3 text-xs"
+                          >
+                            {cust.photoURL ? (
+                              <img
+                                src={cust.photoURL}
+                                alt={cust.displayName}
+                                className="w-9 h-9 rounded-xl object-cover border border-white/10 shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-bold flex items-center justify-center shrink-0">
+                                {cust.displayName.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-white font-semibold truncate">{cust.displayName}</div>
+                              <div className="text-[11px] text-slate-400 truncate">{cust.email}</div>
+                              <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                {cust.phone ? `${cust.phone} · ` : ''}{cust.country || 'Pakistan'} · {new Date(cust.createdAt).toLocaleDateString()}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -2688,6 +2886,176 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </table>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* 9B. REGISTERED CUSTOMER ACCOUNTS */}
+              {activeTab === 'customers' && (
+                <div className="space-y-6 animate-in fade-in duration-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+                        <UserCheck className="w-6 h-6 text-cyan-400" />
+                        <span>Customer Accounts</span>
+                      </h1>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Real-time directory of every user who signed up or updated their profile on the website or app.
+                      </p>
+                    </div>
+
+                    <div className="relative w-full sm:w-72">
+                      <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder="Search name, email, phone, country..."
+                        value={customerSearch}
+                        onChange={(e) => setCustomerSearch(e.target.value)}
+                        className="w-full pl-9 pr-3.5 py-2.5 bg-[#0d101e] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Customer Summary Stats */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-4 rounded-2xl bg-[#0d101e] border border-white/10 space-y-1">
+                      <span className="text-xs text-slate-400">Total Customer Accounts</span>
+                      <div className="text-2xl font-extrabold text-white font-mono">
+                        {customerProfiles.length}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-[#0d101e] border border-white/10 space-y-1">
+                      <span className="text-xs text-slate-400">With WhatsApp / Phone</span>
+                      <div className="text-2xl font-extrabold text-cyan-400 font-mono">
+                        {customerProfiles.filter((c) => Boolean(c.phone && c.phone.trim())).length}
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-[#0d101e] border border-white/10 space-y-1">
+                      <span className="text-xs text-slate-400">Customers with Orders</span>
+                      <div className="text-2xl font-extrabold text-emerald-400 font-mono">
+                        {
+                          customerProfiles.filter((c) =>
+                            orders.some(
+                              (o) =>
+                                o.customerUid === c.uid ||
+                                o.customerEmail.toLowerCase() === c.email.toLowerCase()
+                            )
+                          ).length
+                        }
+                      </div>
+                    </div>
+                  </div>
+
+                  {userRole !== 'owner' ? (
+                    <div className="p-6 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-3">
+                      <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+                      <span>Only Owner accounts can view customer PII and account records.</span>
+                    </div>
+                  ) : filteredCustomerProfiles.length === 0 ? (
+                    <div className="p-10 rounded-2xl bg-[#0d101e] border border-white/10 text-center space-y-2">
+                      <UserCheck className="w-8 h-8 text-slate-500 mx-auto" />
+                      <div className="text-sm font-semibold text-white">
+                        {customerProfiles.length === 0
+                          ? 'No customer accounts registered yet'
+                          : 'No customer accounts match your search'}
+                      </div>
+                      <p className="text-xs text-slate-400 max-w-md mx-auto">
+                        As soon as a visitor creates an account with Google on the website or mobile app, their details appear here live.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {filteredCustomerProfiles.map((cust) => {
+                        const custOrdersCount = orders.filter(
+                          (o) =>
+                            o.customerUid === cust.uid ||
+                            o.customerEmail.toLowerCase() === cust.email.toLowerCase()
+                        ).length;
+                        const custInquiriesCount = inquiries.filter(
+                          (i) =>
+                            i.customerUid === cust.uid ||
+                            i.email.toLowerCase() === cust.email.toLowerCase()
+                        ).length;
+
+                        return (
+                          <div
+                            key={cust.uid}
+                            className="p-5 rounded-2xl bg-[#0d101e] border border-white/10 space-y-4 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {cust.photoURL ? (
+                                  <img
+                                    src={cust.photoURL}
+                                    alt={cust.displayName}
+                                    className="w-11 h-11 rounded-2xl object-cover border border-white/15 shrink-0"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-bold text-base flex items-center justify-center shrink-0">
+                                    {cust.displayName.charAt(0).toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <h3 className="text-sm font-bold text-white truncate">
+                                      {cust.displayName}
+                                    </h3>
+                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                  </div>
+                                  <a
+                                    href={`mailto:${cust.email}`}
+                                    className="text-xs text-blue-400 hover:text-blue-300 truncate block"
+                                  >
+                                    {cust.email}
+                                  </a>
+                                  <span className="text-[10px] text-slate-500 font-mono truncate block mt-0.5">
+                                    UID: {cust.uid}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCustomerProfile(cust.uid, cust.displayName || cust.email)}
+                                className="p-2 text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 rounded-xl transition-colors cursor-pointer shrink-0"
+                                title="Delete customer record"
+                                aria-label={`Delete ${cust.displayName}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-white/5 text-[11px]">
+                              <div>
+                                <span className="text-slate-500 block">WhatsApp / Phone</span>
+                                <span className="text-slate-200 font-medium break-all">
+                                  {cust.phone || 'Not provided'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Country</span>
+                                <span className="text-slate-200 font-medium">
+                                  {cust.country || 'Pakistan'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Orders / Inquiries</span>
+                                <span className="text-white font-mono font-semibold">
+                                  {custOrdersCount} Orders · {custInquiriesCount} Inq
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500 block">Joined</span>
+                                <span className="text-slate-300">
+                                  {new Date(cust.createdAt).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
