@@ -30,6 +30,7 @@ import {
   CustomerProfile,
   OrderStatus,
   TeamMember,
+  PublicTeamMember,
   UserRole,
   NotificationSettings,
   ActivityEvent,
@@ -62,6 +63,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   notifyOnInquiries: true,
   notifyOnListings: true
 };
+
+const inFlightProfileUpserts = new Map<string, Promise<CustomerProfile>>();
 
 function sanitizeId(raw: string, prefix: string): string {
   const cleaned = String(raw || '')
@@ -266,6 +269,122 @@ export const firestoreService = {
       return rows.map((r) => r.name);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'categories');
+    }
+  },
+
+  subscribePublicTeam(onData: (members: PublicTeamMember[]) => void): Unsubscribe {
+    return onSnapshot(
+      collection(db, 'publicTeam'),
+      (snap) => {
+        if (!snap.empty) {
+          const items = snap.docs
+            .map((d) => d.data() as PublicTeamMember)
+            .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+          onData(items);
+        }
+      },
+      (error) => {
+        console.warn('Firestore publicTeam listener error:', error.message);
+      }
+    );
+  },
+
+  async getPublicTeam(): Promise<PublicTeamMember[]> {
+    try {
+      const snap = await getDocs(collection(db, 'publicTeam'));
+      return snap.docs
+        .map((d) => d.data() as PublicTeamMember)
+        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'publicTeam');
+    }
+  },
+
+  async seedPublicTeamIfEmpty(initialTeam: PublicTeamMember[]): Promise<void> {
+    const email = auth.currentUser?.email?.toLowerCase().trim();
+    if (!email || !isOwnerEmail(email)) return;
+
+    try {
+      const existingSnap = await getDocs(collection(db, 'publicTeam'));
+      if (!existingSnap.empty) return;
+
+      const batch = writeBatch(db);
+      const now = new Date().toISOString();
+      initialTeam.forEach((member, idx) => {
+        const id = sanitizeId(member.id || `team-${idx + 1}`, 'team');
+        batch.set(doc(db, 'publicTeam', id), {
+          id,
+          name: clampString(member.name, 150),
+          role: clampString(member.role, 150),
+          workSummary: clampString(member.workSummary || '', 600),
+          imageUrl: clampString(member.imageUrl, 500000),
+          order: Number(member.order) || idx + 1,
+          createdAt: member.createdAt || now,
+          updatedAt: member.updatedAt || now
+        });
+      });
+      await batch.commit();
+    } catch (error) {
+      console.warn('Public team Firestore seed warning:', error);
+    }
+  },
+
+  async savePublicTeamMember(member: Partial<PublicTeamMember>): Promise<PublicTeamMember> {
+    const id = sanitizeId(member.id || `team-${Date.now()}`, 'team');
+    const docRef = doc(db, 'publicTeam', id);
+    const now = new Date().toISOString();
+    const cleanName = clampString((member.name || 'Team Member').trim(), 150) || 'Team Member';
+    const cleanRole = clampString((member.role || 'Web Developer').trim(), 150) || 'Web Developer';
+    const cleanSummary = clampString((member.workSummary || '').trim(), 600);
+    let cleanImage = String(member.imageUrl || '/assets/images/team_lead_architect_1796666133644.jpg').trim();
+    if (!cleanImage || cleanImage.length > 490000) {
+      cleanImage = '/assets/images/team_lead_architect_1796666133644.jpg';
+    }
+    const order = Math.max(0, Math.min(10000000000000, Number(member.order) || 1));
+
+    try {
+      const existingSnap = await getDoc(docRef);
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data() as PublicTeamMember;
+        const updates = {
+          name: cleanName,
+          role: cleanRole,
+          workSummary: cleanSummary,
+          imageUrl: cleanImage,
+          order,
+          updatedAt: now
+        };
+        await updateDoc(docRef, updates);
+        return {
+          ...existingData,
+          ...updates,
+          id
+        };
+      }
+
+      const created: PublicTeamMember = {
+        id,
+        name: cleanName,
+        role: cleanRole,
+        workSummary: cleanSummary,
+        imageUrl: cleanImage,
+        order,
+        createdAt: member.createdAt || now,
+        updatedAt: now
+      };
+      await setDoc(docRef, created);
+      return created;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `publicTeam/${id}`);
+    }
+  },
+
+  async deletePublicTeamMember(id: string): Promise<void> {
+    const cleanId = sanitizeId(id, 'team');
+    try {
+      await deleteDoc(doc(db, 'publicTeam', cleanId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `publicTeam/${cleanId}`);
     }
   },
 
@@ -512,15 +631,25 @@ export const firestoreService = {
 
     try {
       await setDoc(doc(db, 'inquiries', id), payload);
+      const isDirectContact =
+        payload.country === 'Direct Message' || payload.websiteType === 'General Consultation';
+      const featureSummary =
+        payload.requiredFeatures.length > 0
+          ? ` Features: ${payload.requiredFeatures.slice(0, 4).join(', ')}.`
+          : '';
       this.logActivity({
         type: 'inquiry',
-        title: 'New Website Inquiry Received',
-        message: `${payload.fullName} (${payload.businessName}) submitted a ${payload.websiteType} inquiry.`,
+        title: isDirectContact
+          ? 'New Website Inquiry Received'
+          : 'New Custom Website Request Received',
+        message: isDirectContact
+          ? `${payload.fullName} (${payload.email}) sent an inquiry for "${payload.businessName}": ${clampString(payload.projectDescription, 140)}`
+          : `${payload.fullName} (${payload.email}) submitted a custom website request for "${payload.businessName}" (${payload.websiteType}, Budget: ${payload.budgetRange}).${featureSummary}`,
         referenceId: id
       }).catch(() => {});
       showBrowserNotification({
-        title: `Inquiry Submitted · ${id}`,
-        body: `Your inquiry for "${payload.businessName}" was received. Our team will respond within 4–12 hours.`,
+        title: isDirectContact ? `Inquiry Submitted · ${id}` : `Custom Request Submitted · ${id}`,
+        body: `Your request for "${payload.businessName}" was received. Our team will respond within 4–12 hours.`,
         tag: `elvora-user-inquiry-${id}`,
         url: '/'
       }).catch(() => {});
@@ -614,10 +743,16 @@ export const firestoreService = {
       batch.set(doc(db, 'orders', orderNumber), privateOrder);
       batch.set(doc(db, 'orderStatuses', orderNumber), publicStatus);
       await batch.commit();
+      const hasAddons = privateOrder.customizationAddons.length > 0;
+      const addonsText = hasAddons
+        ? ` Customization add-ons: ${privateOrder.customizationAddons.join(', ')}.`
+        : '';
       this.logActivity({
         type: 'order',
-        title: `New Order ${orderNumber}`,
-        message: `${privateOrder.customerName} ordered "${privateOrder.websiteTitle}" (${privateOrder.currency} ${privateOrder.amount.toLocaleString()}).`,
+        title: hasAddons
+          ? `New Website Purchase + Customization (${orderNumber})`
+          : `New Website Purchase (${orderNumber})`,
+        message: `${privateOrder.customerName} (${privateOrder.customerEmail}) purchased "${privateOrder.websiteTitle}" (${privateOrder.licenseType}) for ${privateOrder.currency} ${privateOrder.amount.toLocaleString()} via ${privateOrder.preferredPaymentMethod}.${addonsText}`,
         referenceId: orderNumber
       }).catch(() => {});
       showBrowserNotification({
@@ -782,89 +917,107 @@ export const firestoreService = {
     extra?: { displayName?: string; phone?: string; country?: string }
   ): Promise<CustomerProfile> {
     const cleanUid = sanitizeId(user.uid, 'usr');
-    const docRef = doc(db, 'customers', cleanUid);
-    const email = clampString((user.email || '').toLowerCase().trim(), 200);
-    const now = new Date().toISOString();
-
-    let existingSnap;
-    try {
-      existingSnap = await getDoc(docRef);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `customers/${cleanUid}`);
+    const existingInFlight = inFlightProfileUpserts.get(cleanUid);
+    if (existingInFlight) {
+      if (!extra) {
+        return existingInFlight;
+      }
+      await existingInFlight.catch(() => {});
     }
 
-    try {
-      if (existingSnap.exists()) {
-        const existingData = existingSnap.data() as CustomerProfile;
-        const nextProfile: CustomerProfile = {
-          uid: cleanUid,
-          email: existingData.email || email,
-          displayName:
-            clampString(
-              (extra?.displayName ?? existingData.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
-              200
-            ) || 'Customer',
-          photoURL: clampString(user.photoURL || existingData.photoURL || '', 1500),
-          phone: clampString((extra?.phone ?? existingData.phone ?? '').trim(), 50),
-          country: clampString((extra?.country ?? existingData.country ?? 'Pakistan').trim(), 100),
-          createdAt: existingData.createdAt || now,
-          updatedAt: now
-        };
-        await updateDoc(docRef, {
-          displayName: nextProfile.displayName,
-          photoURL: nextProfile.photoURL,
-          phone: nextProfile.phone,
-          country: nextProfile.country,
-          updatedAt: nextProfile.updatedAt
-        });
-        if (extra) {
-          this.logActivity({
-            type: 'system',
-            title: 'Customer Profile Updated',
-            message: `${nextProfile.displayName} (${nextProfile.email}) updated their customer profile details.`,
-            referenceId: cleanUid
-          }).catch(() => {});
-          showBrowserNotification({
-            title: 'Profile Updated · Elvora Vision',
-            body: `Your account details for ${nextProfile.displayName} have been saved.`,
-            tag: `elvora-user-profile-${cleanUid}`,
-            url: '/'
-          }).catch(() => {});
-        }
-        return nextProfile;
+    const runUpsert = async (): Promise<CustomerProfile> => {
+      const docRef = doc(db, 'customers', cleanUid);
+      const email = clampString((user.email || '').toLowerCase().trim(), 200);
+      const now = new Date().toISOString();
+
+      let existingSnap;
+      try {
+        existingSnap = await getDoc(docRef);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `customers/${cleanUid}`);
       }
 
-      const freshProfile: CustomerProfile = {
-        uid: cleanUid,
-        email,
-        displayName:
-          clampString(
-            (extra?.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
-            200
-          ) || 'Customer',
-        photoURL: clampString(user.photoURL || '', 1500),
-        phone: clampString((extra?.phone ?? '').trim(), 50),
-        country: clampString((extra?.country ?? 'Pakistan').trim(), 100),
-        createdAt: now,
-        updatedAt: now
-      };
-      await setDoc(docRef, freshProfile);
-      this.logActivity({
-        type: 'system',
-        title: 'New Customer Account Created',
-        message: `${freshProfile.displayName} (${freshProfile.email}) created a new customer account via Google.`,
-        referenceId: cleanUid
-      }).catch(() => {});
-      showBrowserNotification({
-        title: 'Welcome to Elvora Vision!',
-        body: `Your customer account (${freshProfile.email}) is active. Track orders and downloads anytime.`,
-        tag: `elvora-user-welcome-${cleanUid}`,
-        url: '/'
-      }).catch(() => {});
-      return freshProfile;
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `customers/${cleanUid}`);
-    }
+      try {
+        if (existingSnap.exists()) {
+          const existingData = existingSnap.data() as CustomerProfile;
+          const nextProfile: CustomerProfile = {
+            uid: cleanUid,
+            email: existingData.email || email,
+            displayName:
+              clampString(
+                (extra?.displayName ?? existingData.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
+                200
+              ) || 'Customer',
+            photoURL: clampString(user.photoURL || existingData.photoURL || '', 1500),
+            phone: clampString((extra?.phone ?? existingData.phone ?? '').trim(), 50),
+            country: clampString((extra?.country ?? existingData.country ?? 'Pakistan').trim(), 100),
+            createdAt: existingData.createdAt || now,
+            updatedAt: now
+          };
+          await updateDoc(docRef, {
+            displayName: nextProfile.displayName,
+            photoURL: nextProfile.photoURL,
+            phone: nextProfile.phone,
+            country: nextProfile.country,
+            updatedAt: nextProfile.updatedAt
+          });
+          if (extra) {
+            this.logActivity({
+              type: 'system',
+              title: 'Customer Profile Updated',
+              message: `${nextProfile.displayName} (${nextProfile.email}) updated their customer profile details.`,
+              referenceId: cleanUid
+            }).catch(() => {});
+            showBrowserNotification({
+              title: 'Profile Updated · Elvora Vision',
+              body: `Your account details for ${nextProfile.displayName} have been saved.`,
+              tag: `elvora-user-profile-${cleanUid}`,
+              url: '/'
+            }).catch(() => {});
+          }
+          return nextProfile;
+        }
+
+        const freshProfile: CustomerProfile = {
+          uid: cleanUid,
+          email,
+          displayName:
+            clampString(
+              (extra?.displayName ?? user.displayName ?? email.split('@')[0] ?? 'Customer').trim(),
+              200
+            ) || 'Customer',
+          photoURL: clampString(user.photoURL || '', 1500),
+          phone: clampString((extra?.phone ?? '').trim(), 50),
+          country: clampString((extra?.country ?? 'Pakistan').trim(), 100),
+          createdAt: now,
+          updatedAt: now
+        };
+        await setDoc(docRef, freshProfile);
+        this.logActivity({
+          type: 'system',
+          title: 'New Customer Account Created',
+          message: `${freshProfile.displayName} (${freshProfile.email}) created a new customer account via Google (${freshProfile.country || 'Pakistan'}).`,
+          referenceId: cleanUid
+        }).catch(() => {});
+        showBrowserNotification({
+          title: 'Welcome to Elvora Vision!',
+          body: `Your customer account (${freshProfile.email}) is active. Track orders and downloads anytime.`,
+          tag: `elvora-user-welcome-${cleanUid}`,
+          url: '/'
+        }).catch(() => {});
+        return freshProfile;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `customers/${cleanUid}`);
+      }
+    };
+
+    const promise = runUpsert().finally(() => {
+      if (inFlightProfileUpserts.get(cleanUid) === promise) {
+        inFlightProfileUpserts.delete(cleanUid);
+      }
+    });
+    inFlightProfileUpserts.set(cleanUid, promise);
+    return promise;
   },
 
   async getCustomerOrders(uid: string): Promise<PurchaseOrder[]> {

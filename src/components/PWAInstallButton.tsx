@@ -42,11 +42,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     return (
       <button
         onClick={handleInstallClick}
-        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-300 bg-[#131625] hover:bg-[#1a203b] border border-blue-500/30 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 min-h-[36px] text-xs font-semibold text-blue-300 bg-[#131625] hover:bg-[#1a203b] border border-blue-500/30 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
         title="Install Elvora Vision App"
       >
-        <Download className="w-3.5 h-3.5 text-blue-400" />
-        <span>Install App</span>
+        <Download className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+        <span>Install<span className="hidden 2xl:inline"> App</span></span>
       </button>
     );
   }
@@ -68,11 +68,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         ) : (
           <button
             onClick={() => setShowIOSGuide(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-300 bg-[#131625] hover:bg-[#1a203b] border border-blue-500/30 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 min-h-[36px] text-xs font-semibold text-blue-300 bg-[#131625] hover:bg-[#1a203b] border border-blue-500/30 rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
             title="Install Elvora Vision App"
           >
-            <Smartphone className="w-3.5 h-3.5 text-blue-400" />
-            <span>Install App</span>
+            <Smartphone className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span>Install<span className="hidden 2xl:inline"> App</span></span>
           </button>
         )}
 

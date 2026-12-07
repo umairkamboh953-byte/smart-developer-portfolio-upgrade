@@ -1,18 +1,21 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import type { User } from 'firebase/auth';
-import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus } from './types';
+import { MotionConfig, motion } from 'motion/react';
+import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus, ActivityEvent, PublicTeamMember } from './types';
 import { Navbar } from './components/Navbar';
 import { HeroShowcase } from './components/HeroShowcase';
+import { IntroLoader } from './components/IntroLoader';
 import { StatsSection } from './components/StatsSection';
 import { CategoriesSection } from './components/CategoriesSection';
 import { WhyChooseUs } from './components/WhyChooseUs';
+import { TeamSection } from './components/TeamSection';
 import { CustomDevSection } from './components/CustomDevSection';
 import { HowItWorks } from './components/HowItWorks';
 import { FAQSection } from './components/FAQSection';
 import { Footer } from './components/Footer';
 import { WebsiteCard } from './components/WebsiteCard';
-import { ArrowRight, Loader2 } from 'lucide-react';
-import { getCachedPublicDataSync, INITIAL_PUBLIC_SETTINGS } from './utils/initialData';
+import { ArrowRight, Loader2, BellRing, X } from 'lucide-react';
+import { getCachedPublicDataSync, INITIAL_PUBLIC_SETTINGS, STORAGE_KEYS } from './utils/initialData';
 import { safeFetchJson } from './utils/api';
 
 // Code-split secondary views, modals, and admin portal so initial homepage bundle stays lean
@@ -74,13 +77,19 @@ export default function App() {
   const [listings, setListings] = useState<WebsiteListing[]>(initialCache.listings);
   const [settings, setSettings] = useState<PublicSettings>(initialCache.settings);
   const [faqs, setFaqs] = useState<FAQItem[]>(initialCache.faqs);
+  const [publicTeam, setPublicTeam] = useState<PublicTeamMember[]>(initialCache.publicTeam);
 
   // Defer mounting non-critical floating overlays until after first paint
   const [overlaysMounted, setOverlaysMounted] = useState(false);
+  const [heroIntroPending, setHeroIntroPending] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return !window.location.pathname.startsWith('/admin');
+  });
 
   // Modals
   const [activeDemoListing, setActiveDemoListing] = useState<WebsiteListing | null>(null);
   const [activePurchaseListing, setActivePurchaseListing] = useState<WebsiteListing | null>(null);
+  const [activePurchaseAddons, setActivePurchaseAddons] = useState<string[]>([]);
   const [orderStatusOpen, setOrderStatusOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [notifPromptOpen, setNotifPromptOpen] = useState(false);
@@ -93,10 +102,13 @@ export default function App() {
   const [notificationPermission, setNotificationPermission] = useState<'unsupported' | NotificationPermission>(() =>
     readNotificationPermission()
   );
+  const [ownerLiveAlert, setOwnerLiveAlert] = useState<ActivityEvent | null>(null);
   const lastKnownOrderStatusRef = useRef<Record<string, OrderStatus>>({});
   const ordersInitializedRef = useRef(false);
   const lastKnownInquiryStatusRef = useRef<Record<string, string>>({});
   const inquiriesInitializedRef = useRef(false);
+  const ownerActivityInitializedRef = useRef(false);
+  const seenOwnerActivityIdsRef = useRef<Set<string>>(new Set());
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem('smart_developer_admin_token') || null;
   });
@@ -140,10 +152,11 @@ export default function App() {
   const fetchPublicData = useCallback(async () => {
     try {
       const { storageService } = await import('./utils/storage');
-      const [dataListings, dataSettings, dataFaqs] = await Promise.all([
+      const [dataListings, dataSettings, dataFaqs, dataTeam] = await Promise.all([
         storageService.getListings(),
         storageService.getSettings(),
-        storageService.getFaqs()
+        storageService.getFaqs(),
+        storageService.getPublicTeam()
       ]);
 
       if (dataListings && Array.isArray(dataListings)) {
@@ -154,6 +167,9 @@ export default function App() {
       }
       if (dataFaqs && Array.isArray(dataFaqs)) {
         setFaqs(dataFaqs);
+      }
+      if (dataTeam && Array.isArray(dataTeam)) {
+        setPublicTeam(dataTeam);
       }
     } catch (err) {
       console.error('Error fetching public store data:', err);
@@ -166,6 +182,7 @@ export default function App() {
     let unsubListings: (() => void) | undefined;
     let unsubSettings: (() => void) | undefined;
     let unsubFaqs: (() => void) | undefined;
+    let unsubPublicTeam: (() => void) | undefined;
     let unsubAuth: (() => void) | undefined;
 
     const initCloudSync = async () => {
@@ -192,6 +209,10 @@ export default function App() {
         unsubFaqs = firestoreService.subscribeFaqs((items) => {
           setFaqs(items);
           localStorage.setItem('smart_developer_faqs_v2', JSON.stringify(items));
+        });
+        unsubPublicTeam = firestoreService.subscribePublicTeam((items) => {
+          setPublicTeam(items);
+          localStorage.setItem(STORAGE_KEYS.PUBLIC_TEAM, JSON.stringify(items));
         });
 
         unsubAuth = onAuthStateChanged(auth, async (user) => {
@@ -241,6 +262,7 @@ export default function App() {
         unsubListings?.();
         unsubSettings?.();
         unsubFaqs?.();
+        unsubPublicTeam?.();
         unsubAuth?.();
       };
     } else {
@@ -252,6 +274,7 @@ export default function App() {
         unsubListings?.();
         unsubSettings?.();
         unsubFaqs?.();
+        unsubPublicTeam?.();
         unsubAuth?.();
       };
     }
@@ -262,6 +285,7 @@ export default function App() {
       unsubListings?.();
       unsubSettings?.();
       unsubFaqs?.();
+      unsubPublicTeam?.();
       unsubAuth?.();
     };
   }, [fetchPublicData, currentPath]);
@@ -351,6 +375,79 @@ export default function App() {
     };
   }, [firebaseUser?.uid, currentPath]);
 
+  // Owner real-time notification bar alerts + Web Push sync even when browsing outside /admin
+  useEffect(() => {
+    ownerActivityInitializedRef.current = false;
+    seenOwnerActivityIdsRef.current.clear();
+
+    const ownerEmail = firebaseUser?.email?.toLowerCase().trim();
+    if (!ownerEmail || currentPath.startsWith('/admin')) {
+      return;
+    }
+
+    let active = true;
+    let unsubActivity: (() => void) | undefined;
+    let toastTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
+
+    Promise.all([
+      import('./firebase'),
+      import('./utils/firestoreService'),
+      import('./utils/notifications')
+    ]).then(async ([{ isOwnerEmail }, { firestoreService }, { showBrowserNotification, subscribeDeviceToWebPush }]) => {
+      if (!active || !isOwnerEmail(ownerEmail)) return;
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        subscribeDeviceToWebPush(ownerEmail, adminToken || undefined).catch(() => {});
+      }
+
+      const cfg = await firestoreService.getNotificationSettings();
+
+      unsubActivity = firestoreService.subscribeActivityLogs((events) => {
+        if (!ownerActivityInitializedRef.current) {
+          events.forEach((ev) => seenOwnerActivityIdsRef.current.add(ev.id));
+          ownerActivityInitializedRef.current = true;
+          return;
+        }
+
+        const freshUnread = events.filter(
+          (ev) => !ev.read && !seenOwnerActivityIdsRef.current.has(ev.id)
+        );
+        events.forEach((ev) => seenOwnerActivityIdsRef.current.add(ev.id));
+
+        if (freshUnread.length === 0) return;
+
+        freshUnread.forEach((ev) => {
+          const typeAllowed =
+            (ev.type === 'order' && cfg.notifyOnOrders) ||
+            (ev.type === 'inquiry' && cfg.notifyOnInquiries) ||
+            ((ev.type === 'listing' || ev.type === 'category' || ev.type === 'faq') && cfg.notifyOnListings) ||
+            ev.type === 'system';
+
+          if (!typeAllowed) return;
+
+          setOwnerLiveAlert(ev);
+          if (toastTimer) globalThis.clearTimeout(toastTimer);
+          toastTimer = globalThis.setTimeout(() => setOwnerLiveAlert(null), 10000);
+
+          if (cfg.pushEnabled) {
+            showBrowserNotification({
+              title: `Elvora Vision • ${ev.title}`,
+              body: ev.message,
+              tag: ev.referenceId ? `elvora-${ev.referenceId}` : ev.id,
+              url: '/admin'
+            }).catch(() => {});
+          }
+        });
+      });
+    });
+
+    return () => {
+      active = false;
+      unsubActivity?.();
+      if (toastTimer) globalThis.clearTimeout(toastTimer);
+    };
+  }, [firebaseUser?.email, currentPath, adminToken]);
+
   const handleEnableNotificationsFromMenu = useCallback(async () => {
     const current = readNotificationPermission();
     if (current !== 'default') {
@@ -359,17 +456,23 @@ export default function App() {
       return;
     }
     try {
-      const { subscribeUserToNotifications } = await import('./utils/notifications');
+      const [{ subscribeUserToNotifications, subscribeDeviceToWebPush }, { isOwnerEmail }] = await Promise.all([
+        import('./utils/notifications'),
+        import('./firebase')
+      ]);
       const res = await subscribeUserToNotifications({
         uid: firebaseUser?.uid,
         email: firebaseUser?.email || undefined
       });
+      if (firebaseUser?.email && isOwnerEmail(firebaseUser.email)) {
+        subscribeDeviceToWebPush(firebaseUser.email, adminToken || undefined).catch(() => {});
+      }
       setNotificationPermission(res.permission);
     } catch {
       setNotificationPermission(readNotificationPermission());
       setNotifPromptOpen(true);
     }
-  }, [firebaseUser?.uid, firebaseUser?.email]);
+  }, [firebaseUser?.uid, firebaseUser?.email, adminToken]);
 
   const handleCustomerSignOut = useCallback(async () => {
     try {
@@ -435,7 +538,10 @@ export default function App() {
   }, []);
 
   const handleLiveDemo = useCallback((l: WebsiteListing) => setActiveDemoListing(l), []);
-  const handleBuy = useCallback((l: WebsiteListing) => setActivePurchaseListing(l), []);
+  const handleBuy = useCallback((l: WebsiteListing, initialAddons?: string[]) => {
+    setActivePurchaseAddons(initialAddons || []);
+    setActivePurchaseListing(l);
+  }, []);
 
   // -------------------------------------------------------------
   // ROUTE 1: /admin/login (Dedicated Admin Login Page)
@@ -526,7 +632,9 @@ export default function App() {
   // ROUTE 3: PUBLIC WEBSITE (Preserves 100% of existing site)
   // -------------------------------------------------------------
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#08090E] text-slate-100 flex flex-col selection:bg-blue-600/30 selection:text-blue-200">
+      <IntroLoader onComplete={() => setHeroIntroPending(false)} />
       {/* Top Bar Contract Navigation */}
       <Navbar
         currentView={currentView}
@@ -552,6 +660,7 @@ export default function App() {
             <HeroShowcase
               onExplore={() => navigateTo('marketplace')}
               onRequestCustom={() => navigateTo('custom')}
+              animateIntro={heroIntroPending}
             />
 
             {/* Trust & Genuine Statistics (Only visible if enabled in settings) */}
@@ -560,7 +669,13 @@ export default function App() {
             {/* Featured Ready-Made Websites */}
             <section className="py-20 border-b border-white/[0.08] relative">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+                <motion.div
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.25 }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4"
+                >
                   <div className="space-y-2">
                     <div className="text-xs font-semibold text-blue-400">Featured Releases</div>
                     <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
@@ -574,18 +689,29 @@ export default function App() {
                     <span>View all {listings.length} websites</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
-                </div>
+                </motion.div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {displayListings.map((listing) => (
-                    <WebsiteCard
+                  {displayListings.map((listing, idx) => (
+                    <motion.div
                       key={listing.id}
-                      listing={listing}
-                      currency={currency}
-                      onLiveDemo={handleLiveDemo}
-                      onViewDetails={handleOpenDetail}
-                      onBuy={handleBuy}
-                    />
+                      initial={{ opacity: 0, y: 22 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{
+                        duration: 0.52,
+                        delay: idx * 0.08,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                    >
+                      <WebsiteCard
+                        listing={listing}
+                        currency={currency}
+                        onLiveDemo={handleLiveDemo}
+                        onViewDetails={handleOpenDetail}
+                        onBuy={handleBuy}
+                      />
+                    </motion.div>
                   ))}
                 </div>
               </div>
@@ -601,6 +727,10 @@ export default function App() {
 
             <div className="content-auto">
               <WhyChooseUs />
+            </div>
+
+            <div className="content-auto">
+              <TeamSection members={publicTeam} />
             </div>
 
             <div className="content-auto">
@@ -661,6 +791,7 @@ export default function App() {
             <AboutSection
               onExplore={() => navigateTo('marketplace')}
               onRequestCustom={() => navigateTo('custom')}
+              teamMembers={publicTeam}
             />
           </Suspense>
         )}
@@ -732,7 +863,11 @@ export default function App() {
           <PurchaseOrderModal
             listing={activePurchaseListing}
             currency={currency}
-            onClose={() => setActivePurchaseListing(null)}
+            initialAddons={activePurchaseAddons}
+            onClose={() => {
+              setActivePurchaseListing(null);
+              setActivePurchaseAddons([]);
+            }}
             onOrderCreated={() => {
               fetchPublicData();
             }}
@@ -790,6 +925,50 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* Live Owner Activity Toast Banner when browsing public site */}
+      {ownerLiveAlert && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-2xl bg-[#0d1428]/95 backdrop-blur-xl border border-blue-500/45 shadow-2xl shadow-blue-950/70 text-slate-100 animate-in fade-in slide-in-from-top-3 duration-300"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                  Admin Alert · {ownerLiveAlert.targetEmail}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOwnerLiveAlert(null)}
+                  className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                  aria-label="Dismiss alert"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-xs font-bold text-white leading-snug">{ownerLiveAlert.title}</p>
+              <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">{ownerLiveAlert.message}</p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOwnerLiveAlert(null);
+                    navigateToPath('/admin');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                >
+                  Open Admin Panel →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Non-intrusive Offline Mode Indicator */}
       {overlaysMounted && (
         <Suspense fallback={null}>
@@ -797,5 +976,6 @@ export default function App() {
         </Suspense>
       )}
     </div>
+    </MotionConfig>
   );
 }

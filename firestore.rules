@@ -318,6 +318,22 @@ service cloud.firestore {
         isValidString(data.updatedAt, 1, 64);
     }
 
+    function isValidPublicTeamMember(data, docId) {
+      let requiredKeys = ['id', 'name', 'role', 'imageUrl', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['id', 'name', 'role', 'workSummary', 'imageUrl', 'order', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 150) &&
+        isValidString(data.role, 1, 150) &&
+        (!('workSummary' in data) || isValidString(data.workSummary, 0, 600)) &&
+        isValidString(data.imageUrl, 1, 500000) &&
+        (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 10000000000000)) &&
+        isValidString(data.createdAt, 1, 64) &&
+        isValidString(data.updatedAt, 1, 64);
+    }
+
     // ---------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------
@@ -535,6 +551,23 @@ service cloud.firestore {
           'displayName', 'photoURL', 'phone', 'country', 'updatedAt'
         ]);
       allow delete: if isValidId(userId) && isOwner();
+    }
+
+    // Public Showcase Team Members (publicly readable non-PII profiles; Owner/Team create/update, Owner delete)
+    match /publicTeam/{memberId} {
+      allow get: if isValidId(memberId);
+      allow list: if true;
+      allow create: if isValidId(memberId) &&
+        (isOwner() || isTeamMember()) &&
+        isValidPublicTeamMember(incoming(), memberId);
+      allow update: if isValidId(memberId) &&
+        (isOwner() || isTeamMember()) &&
+        isValidPublicTeamMember(incoming(), memberId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'workSummary', 'imageUrl', 'order', 'updatedAt'
+        ]);
+      allow delete: if isValidId(memberId) && isOwner();
     }
   }
 }

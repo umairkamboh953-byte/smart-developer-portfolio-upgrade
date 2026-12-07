@@ -6,7 +6,12 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { db } from './src/server/db.ts';
-import { pushNotificationService, DEFAULT_ADMIN_NOTIFICATION_EMAIL } from './src/server/notifications.ts';
+import {
+  pushNotificationService,
+  DEFAULT_ADMIN_NOTIFICATION_EMAIL,
+  ALLOWED_ACTIVITY_TYPES,
+  resolveSafeAdminTargetEmail,
+} from './src/server/notifications.ts';
 
 dotenv.config();
 
@@ -44,6 +49,8 @@ app.use(
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (/\.(mp4|webm)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
       } else if (filePath.endsWith('.png')) {
         res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
       }
@@ -733,14 +740,15 @@ app.post('/api/push/user-subscribe', (req: Request, res: Response) => {
     }
     const cleanEmail = email ? String(email).toLowerCase().trim().slice(0, 200) : 'visitor@elvoravision.app';
     const cleanUid = uid ? String(uid).trim().slice(0, 128) : undefined;
+    const role: 'admin' | 'customer' = db.isOwnerEmail(cleanEmail) ? 'admin' : 'customer';
     const saved = pushNotificationService.saveSubscription(
       cleanEmail,
       subscription,
       deviceLabel,
-      'customer',
+      role,
       cleanUid
     );
-    res.json({ success: true, subscriptionId: saved.id });
+    res.json({ success: true, subscriptionId: saved.id, role });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to save user push subscription.' });
   }
@@ -818,7 +826,7 @@ app.post('/api/push/unsubscribe', requireAdmin, (req: Request, res: Response) =>
 
 app.post('/api/push/test', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const targetEmail = String(req.body?.targetEmail || DEFAULT_ADMIN_NOTIFICATION_EMAIL).trim();
+    const targetEmail = resolveSafeAdminTargetEmail(req.body?.targetEmail);
     const pushResult = await pushNotificationService.sendPushToAdmins({
       title: 'Elvora Vision Test Notification',
       body: `Mobile push alerts are active for ${targetEmail}.`,
@@ -844,11 +852,23 @@ app.post('/api/push/test', requireAdmin, async (req: Request, res: Response) => 
 
 app.post('/api/notify-activity', async (req: Request, res: Response) => {
   try {
-    const title = String(req.body?.title || 'Elvora Vision Activity').slice(0, 200);
-    const message = String(req.body?.message || 'New website activity recorded.').slice(0, 500);
-    const type = String(req.body?.type || 'system').slice(0, 40);
-    const referenceId = req.body?.referenceId ? String(req.body.referenceId).slice(0, 128) : undefined;
-    const targetEmail = String(req.body?.targetEmail || DEFAULT_ADMIN_NOTIFICATION_EMAIL).slice(0, 200);
+    const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (!rawTitle || !rawMessage) {
+      res.status(400).json({ error: 'Both title and message are required.' });
+      return;
+    }
+
+    const title = rawTitle.slice(0, 200);
+    const message = rawMessage.slice(0, 500);
+    const rawType = typeof req.body?.type === 'string' ? req.body.type.trim().toLowerCase() : 'system';
+    const type = ALLOWED_ACTIVITY_TYPES.has(rawType) ? rawType : 'system';
+    const referenceId =
+      typeof req.body?.referenceId === 'string' && req.body.referenceId.trim()
+        ? req.body.referenceId.trim().slice(0, 128)
+        : undefined;
+    // Lock target email to allowlisted admin notification addresses (defaults to elvoravision@gmail.com)
+    const targetEmail = resolveSafeAdminTargetEmail(req.body?.targetEmail);
 
     const [pushResult, emailResult] = await Promise.all([
       pushNotificationService.sendPushToAdmins({
@@ -869,6 +889,7 @@ app.post('/api/notify-activity', async (req: Request, res: Response) => {
 
     res.json({
       success: true,
+      targetEmail,
       push: pushResult,
       email: emailResult,
     });

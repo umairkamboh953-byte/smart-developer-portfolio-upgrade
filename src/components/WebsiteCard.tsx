@@ -20,7 +20,8 @@ export const WebsiteCard: React.FC<WebsiteCardProps> = React.memo(({
   onBuy
 }) => {
   return (
-    <div className="group rounded-2xl overflow-hidden border border-white/[0.08] bg-[#0e111d] hover:border-white/20 transition-all duration-300 flex flex-col justify-between shadow-lg hover:shadow-2xl hover:shadow-black/60">
+    <div className="group h-full rounded-2xl overflow-hidden border border-white/[0.08] bg-[#0e111d] hover:border-sky-400/35 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between shadow-lg hover:shadow-2xl hover:shadow-blue-950/50 relative">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10" />
       {/* Top Preview Image Container */}
       <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
         <ImageWithFallback

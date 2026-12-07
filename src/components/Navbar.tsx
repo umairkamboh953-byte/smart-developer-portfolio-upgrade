@@ -63,26 +63,26 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#08090E]/95 backdrop-blur-xl transition-all">
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-5 lg:px-6 xl:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 lg:gap-4 xl:gap-6">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-5 lg:px-4 xl:px-6 2xl:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 xl:gap-3 2xl:gap-5">
         {/* Zone 1: Brand emblem + wordmark */}
         <button
           onClick={() => handleLinkClick('home')}
-          className="flex items-center gap-2.5 sm:gap-3 text-left font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer min-h-[48px] py-1"
+          className="flex items-center gap-2 sm:gap-2.5 text-left font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer min-h-[48px] py-1"
           aria-label="Elvora Vision Home"
         >
           <BrandLogo size="md" />
           <div className="flex flex-col leading-none gap-0.5">
-            <span className="font-extrabold tracking-tight text-white text-base sm:text-lg xl:text-xl">
+            <span className="font-extrabold tracking-tight text-white text-base sm:text-lg 2xl:text-xl">
               Elvora Vision
             </span>
-            <span className="text-[10px] font-semibold tracking-widest uppercase text-cyan-400 hidden xl:block">
+            <span className="text-[10px] font-semibold tracking-widest uppercase text-cyan-400 hidden 2xl:block">
               Building Digital Excellence
             </span>
           </div>
         </button>
 
-        {/* Zone 2: Desktop concise single-line nav links */}
-        <nav className="hidden lg:flex items-center gap-3 xl:gap-5 2xl:gap-7 text-xs xl:text-sm font-medium text-slate-300 min-w-0">
+        {/* Zone 2: Desktop concise single-line nav links (never overlaps Zone 3) */}
+        <nav className="hidden lg:flex items-center gap-3 xl:gap-3.5 2xl:gap-6 text-xs 2xl:text-sm font-medium text-slate-300 shrink-0">
           <button
             onClick={() => handleLinkClick('home')}
             className={`whitespace-nowrap shrink-0 hover:text-white transition-colors cursor-pointer py-2 ${
@@ -97,7 +97,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               currentView === 'marketplace' ? 'text-white font-semibold' : 'text-slate-400'
             }`}
           >
-            Explore Websites
+            <span className="xl:hidden">Websites</span>
+            <span className="hidden xl:inline">Explore Websites</span>
           </button>
           <button
             onClick={() => handleLinkClick('categories')}
@@ -113,7 +114,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               currentView === 'custom' ? 'text-white font-semibold' : 'text-slate-400'
             }`}
           >
-            Custom Development
+            <span className="xl:hidden">Custom Dev</span>
+            <span className="hidden xl:inline">Custom Development</span>
           </button>
           <button
             onClick={() => handleLinkClick('about')}
@@ -134,9 +136,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: Desktop Action Buttons & Currency */}
-        <div className="hidden lg:flex items-center gap-2 xl:gap-2.5 shrink-0">
+        <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0">
           {/* Currency Switcher */}
-          <div className="relative flex items-center bg-[#131625] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-300">
+          <div className="relative flex items-center bg-[#131625] border border-white/10 rounded-lg px-2 py-1.5 min-h-[36px] text-xs text-slate-300">
             <Globe className="w-3.5 h-3.5 mr-1 text-slate-400 shrink-0" />
             <select
               value={currency}
@@ -209,7 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <UserCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
               )}
-              <span>{customerUser ? accountFirstName : 'Sign In'}</span>
+              <span className="max-w-[90px] truncate">{customerUser ? accountFirstName : 'Sign In'}</span>
             </button>
           )}
 

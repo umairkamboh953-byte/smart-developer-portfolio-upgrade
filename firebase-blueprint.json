@@ -219,6 +219,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "PublicTeamMember": {
+      "title": "PublicTeamMember",
+      "description": "Public showcase profile for website team member showing name, work role, specialty, and portrait image",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "workSummary": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500000 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "role", "imageUrl", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -257,6 +273,10 @@
     "/teamMembers/{memberId}": {
       "schema": { "$ref": "#/entities/TeamMember" },
       "description": "Invited team members with add/edit permissions"
+    },
+    "/publicTeam/{memberId}": {
+      "schema": { "$ref": "#/entities/PublicTeamMember" },
+      "description": "Public website showcase team members with name, work title, specialty, and photo"
     },
     "/activityLogs/{activityId}": {
       "schema": { "$ref": "#/entities/ActivityEvent" },

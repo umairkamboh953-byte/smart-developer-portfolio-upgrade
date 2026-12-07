@@ -1,10 +1,11 @@
-import { WebsiteListing, PublicSettings, FAQItem } from '../types';
+import { WebsiteListing, PublicSettings, FAQItem, PublicTeamMember } from '../types';
 
 export const STORAGE_KEYS = {
   LISTINGS: 'smart_developer_listings_v2',
   SETTINGS: 'smart_developer_settings_v2',
   FAQS: 'smart_developer_faqs_v2',
   CATEGORIES: 'smart_developer_categories_v2',
+  PUBLIC_TEAM: 'smart_developer_public_team_v1',
   INQUIRIES: 'smart_developer_inquiries_v2',
   ORDERS: 'smart_developer_orders_v2',
   ADMIN_TOKEN: 'smart_developer_admin_token'
@@ -300,17 +301,62 @@ export const INITIAL_CATEGORIES = [
   'SaaS and Web Applications'
 ];
 
+export const INITIAL_PUBLIC_TEAM: PublicTeamMember[] = [
+  {
+    id: 'team-1',
+    name: 'Muhammad Umair',
+    role: 'Founder & Lead Full-Stack Architect',
+    workSummary: 'System architecture, React & TypeScript storefronts, Node.js APIs, and production cloud deployment.',
+    imageUrl: '/assets/images/team_lead_architect_1796666133644.jpg',
+    order: 1,
+    createdAt: STATIC_TIMESTAMP,
+    updatedAt: STATIC_TIMESTAMP
+  },
+  {
+    id: 'team-2',
+    name: 'Ayesha Khan',
+    role: 'Senior UI/UX & Frontend Engineer',
+    workSummary: 'Design systems, responsive web interfaces, Tailwind CSS architecture, and interactive user flows.',
+    imageUrl: '/assets/images/team_ui_designer_1796666133993.jpg',
+    order: 2,
+    createdAt: STATIC_TIMESTAMP,
+    updatedAt: STATIC_TIMESTAMP
+  },
+  {
+    id: 'team-3',
+    name: 'Hamza Tariq',
+    role: 'Backend & Cloud Systems Engineer',
+    workSummary: 'Firebase Firestore security, REST integrations, database optimization, and high-availability hosting.',
+    imageUrl: '/assets/images/team_backend_engineer_1796666134790.jpg',
+    order: 3,
+    createdAt: STATIC_TIMESTAMP,
+    updatedAt: STATIC_TIMESTAMP
+  },
+  {
+    id: 'team-4',
+    name: 'Zainab Raza',
+    role: 'E-Commerce & Custom Integrations Lead',
+    workSummary: 'Checkout workflows, Stripe & local payment gateways, SEO tuning, and custom client delivery.',
+    imageUrl: '/assets/images/team_ecommerce_lead_1796666135494.jpg',
+    order: 4,
+    createdAt: STATIC_TIMESTAMP,
+    updatedAt: STATIC_TIMESTAMP
+  }
+];
+
 export function getCachedPublicDataSync(): {
   listings: WebsiteListing[];
   settings: PublicSettings;
   faqs: FAQItem[];
+  publicTeam: PublicTeamMember[];
 } {
   let listings = INITIAL_LISTINGS;
   let settings = INITIAL_PUBLIC_SETTINGS;
   let faqs = INITIAL_FAQS;
+  let publicTeam = INITIAL_PUBLIC_TEAM;
 
   if (typeof window === 'undefined') {
-    return { listings, settings, faqs };
+    return { listings, settings, faqs, publicTeam };
   }
 
   try {
@@ -345,5 +391,15 @@ export function getCachedPublicDataSync(): {
     // ignore invalid cache
   }
 
-  return { listings, settings, faqs };
+  try {
+    const rawTeam = localStorage.getItem(STORAGE_KEYS.PUBLIC_TEAM);
+    if (rawTeam) {
+      const parsed = JSON.parse(rawTeam);
+      if (Array.isArray(parsed) && parsed.length > 0) publicTeam = parsed;
+    }
+  } catch {
+    // ignore invalid cache
+  }
+
+  return { listings, settings, faqs, publicTeam };
 }

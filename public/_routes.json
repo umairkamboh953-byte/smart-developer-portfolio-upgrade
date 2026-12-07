@@ -3,6 +3,7 @@
   "include": ["/*"],
   "exclude": [
     "/assets/*",
+    "/videos/*",
     "/favicon.ico",
     "/manifest.webmanifest",
     "/sw.js",

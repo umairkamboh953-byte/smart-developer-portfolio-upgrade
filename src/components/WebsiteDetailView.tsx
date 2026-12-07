@@ -24,7 +24,7 @@ interface WebsiteDetailViewProps {
   currency: CurrencyCode;
   onBack: () => void;
   onLiveDemo: (listing: WebsiteListing) => void;
-  onBuy: (listing: WebsiteListing) => void;
+  onBuy: (listing: WebsiteListing, initialAddons?: string[]) => void;
   onSelectListing: (listing: WebsiteListing) => void;
   onRequestCustom: () => void;
 }
@@ -278,15 +278,18 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
                 </div>
                 <div className="space-y-2">
                   {listing.customizationServices.map((service, idx) => (
-                    <div
+                    <button
+                      type="button"
                       key={idx}
-                      className="p-2.5 rounded-lg bg-[#141829] border border-white/5 flex items-center justify-between text-xs gap-2"
+                      onClick={() => onBuy(listing, [service.title])}
+                      className="w-full text-left p-2.5 rounded-lg bg-[#141829] hover:bg-[#1a2038] border border-white/5 hover:border-blue-500/40 flex items-center justify-between text-xs gap-2 transition-colors cursor-pointer"
+                      title="Select this customization add-on"
                     >
                       <span className="text-slate-300 text-[11px] sm:text-xs">{service.title}</span>
                       <span className="font-mono text-blue-400 font-semibold shrink-0">
                         +{formatPrice(service.priceUSD, currency)}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

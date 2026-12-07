@@ -6,6 +6,7 @@ import {
   FAQItem,
   PublicSettings,
   TeamMember,
+  PublicTeamMember,
   UserRole,
   OrderStatus,
   NotificationSettings,
@@ -71,8 +72,10 @@ import {
   INITIAL_LISTINGS,
   INITIAL_PUBLIC_SETTINGS,
   INITIAL_FAQS,
-  INITIAL_CATEGORIES
+  INITIAL_CATEGORIES,
+  INITIAL_PUBLIC_TEAM
 } from '../utils/storage';
+import { STORAGE_KEYS } from '../utils/initialData';
 import {
   firestoreService,
   compressImageFileToDataUrl,
@@ -161,6 +164,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamActionError, setTeamActionError] = useState<string | null>(null);
 
+  // Public Website Showcase Team (Name, Work Role, Photo)
+  const [publicTeamMembers, setPublicTeamMembers] = useState<PublicTeamMember[]>(INITIAL_PUBLIC_TEAM);
+  const [editingPublicMember, setEditingPublicMember] = useState<Partial<PublicTeamMember> | null>(null);
+  const [publicTeamSaving, setPublicTeamSaving] = useState(false);
+  const [publicTeamUploading, setPublicTeamUploading] = useState(false);
+
   // Search & Filter States
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('All');
@@ -194,10 +203,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [sendingTestNotif, setSendingTestNotif] = useState(false);
   const [savingNotifSettings, setSavingNotifSettings] = useState(false);
   const [subscribedDevices, setSubscribedDevices] = useState<PushSubscriptionRecord[]>([]);
+  const [liveAdminToast, setLiveAdminToast] = useState<ActivityEvent | null>(null);
 
   const seenActivityIdsRef = useRef<Set<string>>(new Set());
   const initialActivityLoadedRef = useRef(false);
   const notifSettingsRef = useRef<NotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
+  const liveToastTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
 
   const fetchTeamMembers = async () => {
     try {
@@ -251,23 +262,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           INITIAL_FAQS,
           INITIAL_CATEGORIES
         );
+        await firestoreService.seedPublicTeamIfEmpty(INITIAL_PUBLIC_TEAM);
       }
 
       await fetchTeamMembers();
 
-      const [cloudListings, cloudSettings, cloudFaqs, cloudCats] = await Promise.all([
+      const [cloudListings, cloudSettings, cloudFaqs, cloudCats, cloudPublicTeam] = await Promise.all([
         auth.currentUser
           ? firestoreService.getAdminListings(activeRole, activeEmail)
           : storageService.getListings(),
         firestoreService.getPublicSettings(),
         firestoreService.getFaqs(),
-        firestoreService.getCategories()
+        firestoreService.getCategories(),
+        firestoreService.getPublicTeam()
       ]);
 
       setListings(cloudListings.length > 0 ? cloudListings : await storageService.getListings());
       setSettings(cloudSettings ? { ...INITIAL_PUBLIC_SETTINGS, ...cloudSettings } : await storageService.getSettings());
       setFaqs(cloudFaqs.length > 0 ? cloudFaqs : await storageService.getFaqs());
       setCategories(cloudCats.length > 0 ? cloudCats : await storageService.getCategories());
+      setPublicTeamMembers(
+        cloudPublicTeam.length > 0 ? cloudPublicTeam : await storageService.getPublicTeam()
+      );
 
       if (activeRole === 'owner' && auth.currentUser) {
         const [cloudInquiries, cloudOrders, cloudCustomers, cloudNotifSettings, cloudDevices, backendStatus] = await Promise.all([
@@ -330,7 +346,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       events.forEach((ev) => seenActivityIdsRef.current.add(ev.id));
 
       const cfg = notifSettingsRef.current;
-      if (!cfg.pushEnabled || freshUnread.length === 0) return;
+      if (freshUnread.length === 0) return;
 
       freshUnread.forEach((ev) => {
         const typeAllowed =
@@ -339,7 +355,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ((ev.type === 'listing' || ev.type === 'category' || ev.type === 'faq') && cfg.notifyOnListings) ||
           ev.type === 'system';
 
-        if (typeAllowed) {
+        if (!typeAllowed) return;
+
+        setLiveAdminToast(ev);
+        if (liveToastTimerRef.current) {
+          globalThis.clearTimeout(liveToastTimerRef.current);
+        }
+        liveToastTimerRef.current = globalThis.setTimeout(() => {
+          setLiveAdminToast(null);
+        }, 12000);
+
+        if (cfg.pushEnabled) {
           showBrowserNotification({
             title: `Elvora Vision • ${ev.title}`,
             body: ev.message,
@@ -352,6 +378,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     return () => {
       unsubscribe();
+      if (liveToastTimerRef.current) {
+        globalThis.clearTimeout(liveToastTimerRef.current);
+      }
     };
   }, [userRole, userEmail]);
 
@@ -932,6 +961,87 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       showNotification('Error revoking access: ' + (err.message || 'Failed'));
     } finally {
       setTeamLoading(false);
+    }
+  };
+
+  // -------------------------------------------------------------
+  // PUBLIC WEBSITE TEAM SHOWCASE HANDLERS (Name, Work & Photo)
+  // -------------------------------------------------------------
+  const handlePublicTeamPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingPublicMember) return;
+    setPublicTeamUploading(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 800, 0.78);
+      if (compressed.length > 480000) {
+        showNotification('Image too large after compression. Please use a smaller portrait or URL.');
+        return;
+      }
+      setEditingPublicMember({ ...editingPublicMember, imageUrl: compressed });
+      showNotification('Team portrait optimized and ready to save.');
+    } catch (err: any) {
+      showNotification('Portrait upload failed: ' + (err?.message || 'Check file'));
+    } finally {
+      setPublicTeamUploading(false);
+    }
+  };
+
+  const handleSavePublicTeamMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPublicMember) return;
+    const name = (editingPublicMember.name || '').trim();
+    const role = (editingPublicMember.role || '').trim();
+    if (!name || !role) {
+      showNotification('Team member Name aur Work Role enter karna zaroori hai.');
+      return;
+    }
+
+    setPublicTeamSaving(true);
+    try {
+      const saved = await firestoreService.savePublicTeamMember({
+        ...editingPublicMember,
+        name,
+        role,
+        workSummary: (editingPublicMember.workSummary || '').trim(),
+        imageUrl:
+          (editingPublicMember.imageUrl || '').trim() ||
+          '/assets/images/team_lead_architect_1796666133644.jpg',
+        order: Number(editingPublicMember.order) || publicTeamMembers.length + 1
+      });
+      const updated = publicTeamMembers
+        .some((m) => m.id === saved.id)
+        ? publicTeamMembers.map((m) => (m.id === saved.id ? saved : m))
+        : [...publicTeamMembers, saved];
+      updated.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+      setPublicTeamMembers(updated);
+      localStorage.setItem(STORAGE_KEYS.PUBLIC_TEAM, JSON.stringify(updated));
+      setEditingPublicMember(null);
+      notifyDataChanged();
+      showNotification(`Team profile "${saved.name}" saved and published on website.`);
+    } catch (err: any) {
+      showNotification('Failed to save team member: ' + (err?.message || 'Error'));
+    } finally {
+      setPublicTeamSaving(false);
+    }
+  };
+
+  const handleDeletePublicTeamMember = async (id: string, name: string) => {
+    if (userRole === 'member') {
+      showNotification('Permission Denied: Only Owners can delete public team profiles.');
+      return;
+    }
+    if (!window.confirm(`Remove "${name}" from the public website Team section?`)) {
+      return;
+    }
+    try {
+      await firestoreService.deletePublicTeamMember(id);
+      const updated = publicTeamMembers.filter((m) => m.id !== id);
+      setPublicTeamMembers(updated);
+      localStorage.setItem(STORAGE_KEYS.PUBLIC_TEAM, JSON.stringify(updated));
+      notifyDataChanged();
+      showNotification(`Removed "${name}" from public website team.`);
+    } catch (err: any) {
+      showNotification('Failed to delete team member: ' + (err?.message || 'Error'));
     }
   };
 
@@ -2613,17 +2723,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
-              {/* 9. TEAM ACCESS MANAGEMENT */}
+              {/* 9. TEAM SHOWCASE & ADMIN ACCESS MANAGEMENT */}
               {activeTab === 'team' && (
                 <div className="space-y-6 animate-in fade-in duration-200 max-w-5xl">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
                         <Users className="w-6 h-6 text-blue-400" />
-                        <span>Team Access &amp; Permissions</span>
+                        <span>Website Team &amp; Admin Access</span>
                       </h1>
                       <p className="text-xs text-slate-400">
-                        smartdeveloper125@gmail.com (Owner) controls access. Team members can add listings &amp; content, but cannot delete anything.
+                        Manage the public team showcase (Name, Work &amp; Portrait Image) displayed on your website and control Google Admin access.
                       </p>
                     </div>
 
@@ -2639,6 +2749,231 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <span>Team Member: Add-Only</span>
                         </span>
                       )}
+                    </div>
+                  </div>
+
+                  {/* PUBLIC WEBSITE TEAM SHOWCASE EDITOR */}
+                  <div className="p-6 rounded-2xl border border-blue-500/30 bg-[#0d101e] space-y-5 shadow-xl">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+                      <div>
+                        <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                          <Users className="w-4 h-4 text-blue-400" />
+                          <span>Public Website Team Showcase ({publicTeamMembers.length})</span>
+                        </h2>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Displayed live on the Homepage and About page with each member&apos;s portrait photo, name, and work role.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingPublicMember({
+                            name: '',
+                            role: '',
+                            workSummary: '',
+                            imageUrl: '/assets/images/team_lead_architect_1796666133644.jpg',
+                            order: publicTeamMembers.length + 1
+                          })
+                        }
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 self-start sm:self-auto"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Add Team Member</span>
+                      </button>
+                    </div>
+
+                    {/* Add / Edit Public Team Member Form */}
+                    {editingPublicMember && (
+                      <form
+                        onSubmit={handleSavePublicTeamMember}
+                        className="p-5 rounded-2xl bg-[#121629] border border-blue-500/35 space-y-4"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                            {editingPublicMember.id ? 'Edit Team Profile' : 'New Public Team Member'}
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPublicMember(null)}
+                            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-300">Member Name *</label>
+                            <input
+                              type="text"
+                              required
+                              value={editingPublicMember.name || ''}
+                              onChange={(e) =>
+                                setEditingPublicMember({ ...editingPublicMember, name: e.target.value })
+                              }
+                              placeholder="e.g. Muhammad Umair"
+                              className="w-full px-3.5 py-2.5 bg-[#181d33] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-300">Work / Role Title *</label>
+                            <input
+                              type="text"
+                              required
+                              value={editingPublicMember.role || ''}
+                              onChange={(e) =>
+                                setEditingPublicMember({ ...editingPublicMember, role: e.target.value })
+                              }
+                              placeholder="e.g. Full-Stack Web Developer"
+                              className="w-full px-3.5 py-2.5 bg-[#181d33] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-300">Display Order</label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={editingPublicMember.order ?? 1}
+                              onChange={(e) =>
+                                setEditingPublicMember({
+                                  ...editingPublicMember,
+                                  order: parseInt(e.target.value, 10) || 1
+                                })
+                              }
+                              className="w-full px-3.5 py-2.5 bg-[#181d33] border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-300">Work Specialty / Responsibilities</label>
+                          <textarea
+                            rows={2}
+                            value={editingPublicMember.workSummary || ''}
+                            onChange={(e) =>
+                              setEditingPublicMember({ ...editingPublicMember, workSummary: e.target.value })
+                            }
+                            placeholder="e.g. React & TypeScript storefronts, UI systems, Stripe payment integration, and cloud deployment."
+                            className="w-full px-3.5 py-2.5 bg-[#181d33] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                          />
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-4 items-start">
+                          <div className="w-24 h-24 rounded-xl overflow-hidden bg-[#0a0d18] border border-white/10 shrink-0">
+                            <img
+                              src={
+                                editingPublicMember.imageUrl ||
+                                '/assets/images/team_lead_architect_1796666133644.jpg'
+                              }
+                              alt="Portrait preview"
+                              className="w-full h-full object-cover object-top"
+                            />
+                          </div>
+                          <div className="flex-1 w-full space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                                {publicTeamUploading ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Upload className="w-3.5 h-3.5" />
+                                )}
+                                <span>Upload Portrait Photo</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handlePublicTeamPhotoUpload}
+                                  className="hidden"
+                                />
+                              </label>
+                              <span className="text-[11px] text-slate-400">or paste image URL below</span>
+                            </div>
+                            <input
+                              type="text"
+                              value={editingPublicMember.imageUrl || ''}
+                              onChange={(e) =>
+                                setEditingPublicMember({ ...editingPublicMember, imageUrl: e.target.value })
+                              }
+                              placeholder="/assets/images/team_lead_architect_1796666133644.jpg"
+                              className="w-full px-3 py-2 bg-[#181d33] border border-white/10 rounded-xl text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingPublicMember(null)}
+                            className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={publicTeamSaving}
+                            className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {publicTeamSaving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" />
+                            )}
+                            <span>Save &amp; Publish Profile</span>
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {/* Current Public Team Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {publicTeamMembers.map((member) => (
+                        <div
+                          key={member.id}
+                          className="rounded-xl border border-white/10 bg-[#121626] overflow-hidden flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="aspect-square w-full bg-[#0a0d18] overflow-hidden">
+                              <img
+                                src={member.imageUrl}
+                                alt={member.name}
+                                className="w-full h-full object-cover object-top"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                            <div className="p-3.5 space-y-1">
+                              <div className="text-xs font-bold text-white truncate">{member.name}</div>
+                              <div className="text-[11px] font-semibold text-blue-400 truncate">{member.role}</div>
+                              {member.workSummary && (
+                                <p className="text-[11px] text-slate-400 line-clamp-2 pt-0.5 leading-relaxed">
+                                  {member.workSummary}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="px-3.5 pb-3.5 pt-1 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingPublicMember(member)}
+                              className="flex-1 py-1.5 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            {userRole === 'owner' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePublicTeamMember(member.id, member.name)}
+                                className="p-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 text-rose-300 cursor-pointer"
+                                title="Delete team member"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
@@ -4019,6 +4354,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Live Floating Admin Notification Alert Toast */}
+      {liveAdminToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 w-[min(400px,calc(100vw-2rem))] p-4 rounded-2xl bg-[#0d1428]/95 backdrop-blur-xl border border-blue-500/45 shadow-2xl shadow-blue-950/70 text-slate-100 animate-in fade-in slide-in-from-bottom-4 duration-300"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                  Live Alert • {liveAdminToast.targetEmail || 'elvoravision@gmail.com'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLiveAdminToast(null)}
+                  className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                  aria-label="Dismiss notification toast"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-xs font-bold text-white leading-snug">{liveAdminToast.title}</p>
+              <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-3">{liveAdminToast.message}</p>
+              <div className="flex items-center gap-2 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ev = liveAdminToast;
+                    setLiveAdminToast(null);
+                    handleMarkActivityRead(ev.id);
+                    if (ev.type === 'order') {
+                      setActiveTab('orders');
+                    } else if (ev.type === 'inquiry') {
+                      setActiveTab(
+                        ev.title.toLowerCase().includes('custom') ? 'custom-requests' : 'customer-inquiries'
+                      );
+                    } else if (ev.title.toLowerCase().includes('customer')) {
+                      setActiveTab('customers');
+                    } else {
+                      setActiveTab('notifications');
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                >
+                  View Record →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleMarkActivityRead(liveAdminToast.id);
+                    setLiveAdminToast(null);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[11px] font-medium cursor-pointer transition-colors"
+                >
+                  Mark Read
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -9,7 +9,31 @@ const VAPID_FILE = path.join(DATA_DIR, 'vapid-keys.json');
 const SUBSCRIPTIONS_FILE = path.join(DATA_DIR, 'push-subscriptions.json');
 
 export const DEFAULT_ADMIN_NOTIFICATION_EMAIL =
-  process.env.ADMIN_NOTIFICATION_EMAIL || 'elvoravision@gmail.com';
+  (process.env.ADMIN_NOTIFICATION_EMAIL || 'elvoravision@gmail.com').toLowerCase().trim();
+
+export const OWNER_NOTIFICATION_EMAILS = [
+  DEFAULT_ADMIN_NOTIFICATION_EMAIL,
+  'elvoravision@gmail.com',
+  'smartdeveloper125@gmail.com',
+  'umairkamboh953@gmail.com',
+].map((e) => e.toLowerCase().trim());
+
+export const ALLOWED_ACTIVITY_TYPES = new Set([
+  'order',
+  'inquiry',
+  'listing',
+  'faq',
+  'category',
+  'system',
+]);
+
+export function resolveSafeAdminTargetEmail(candidate?: string): string {
+  const clean = String(candidate || '').toLowerCase().trim();
+  if (clean && OWNER_NOTIFICATION_EMAILS.includes(clean)) {
+    return clean;
+  }
+  return DEFAULT_ADMIN_NOTIFICATION_EMAIL;
+}
 
 interface StoredSubscription {
   id: string;
@@ -95,13 +119,15 @@ export const pushNotificationService = {
     uid?: string
   ): StoredSubscription {
     const cleanEmail = email.toLowerCase().trim();
+    const effectiveRole: 'admin' | 'customer' =
+      role === 'admin' || OWNER_NOTIFICATION_EMAILS.includes(cleanEmail) ? 'admin' : 'customer';
     const subs = readSubscriptions();
     const existingIdx = subs.findIndex((s) => s.subscription?.endpoint === subscription.endpoint);
     const record: StoredSubscription = {
       id: existingIdx !== -1 ? subs[existingIdx].id : `sub_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       email: cleanEmail,
       ...(uid ? { uid: String(uid).trim().slice(0, 128) } : {}),
-      role,
+      role: effectiveRole,
       deviceLabel: String(deviceLabel || 'Mobile / Desktop').slice(0, 120),
       subscription,
       updatedAt: new Date().toISOString(),
@@ -147,7 +173,13 @@ export const pushNotificationService = {
     targetEmail?: string;
   }): Promise<{ sent: number; total: number; removedExpired: number }> {
     const allSubs = readSubscriptions();
-    const subs = allSubs.filter((s) => s.role !== 'customer');
+    const targetEmail = resolveSafeAdminTargetEmail(payload.targetEmail);
+    const subs = allSubs.filter(
+      (s) =>
+        s.role !== 'customer' ||
+        OWNER_NOTIFICATION_EMAILS.includes((s.email || '').toLowerCase().trim()) ||
+        (s.email || '').toLowerCase().trim() === targetEmail
+    );
     if (subs.length === 0) {
       return { sent: 0, total: 0, removedExpired: 0 };
     }
@@ -157,7 +189,7 @@ export const pushNotificationService = {
       body: payload.body,
       url: payload.url || '/admin',
       tag: payload.tag || `elvora-${Date.now()}`,
-      targetEmail: payload.targetEmail || DEFAULT_ADMIN_NOTIFICATION_EMAIL,
+      targetEmail,
     });
 
     let sent = 0;
@@ -248,17 +280,24 @@ export const pushNotificationService = {
     type?: string;
     referenceId?: string;
   }): Promise<{ sent: boolean; provider: string; reason?: string }> {
-    const recipient = (payload.to || DEFAULT_ADMIN_NOTIFICATION_EMAIL).trim();
-    const subject = `[Elvora Vision] ${payload.title}`;
+    const recipient = resolveSafeAdminTargetEmail(payload.to);
+    const eventTypeLabel = (payload.type && ALLOWED_ACTIVITY_TYPES.has(payload.type) ? payload.type : 'system').toUpperCase();
+    const timestamp = new Date().toISOString();
+    const subject = `[Elvora Vision • ${eventTypeLabel}] ${payload.title}`;
     const html = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#0b0f1c; color:#e2e8f0; padding:24px; border-radius:12px;">
-        <h2 style="margin:0 0 8px; color:#38bdf8;">Elvora Vision — Activity Alert</h2>
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#0b0f1c; color:#e2e8f0; padding:24px; border-radius:12px; border:1px solid #1e293b;">
+        <div style="margin:0 0 12px;">
+          <span style="display:inline-block; background:#1d4ed8; color:#ffffff; font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; letter-spacing:0.06em;">${escapeHtml(eventTypeLabel)}</span>
+        </div>
+        <h2 style="margin:0 0 8px; color:#38bdf8;">Elvora Vision — Customer Activity Alert</h2>
         <p style="margin:0 0 12px; font-size:15px; font-weight:600; color:#ffffff;">${escapeHtml(payload.title)}</p>
         <p style="margin:0 0 16px; font-size:14px; color:#cbd5e1; line-height:1.6;">${escapeHtml(payload.body)}</p>
-        ${payload.referenceId ? `<p style="margin:0 0 16px; font-size:12px; color:#94a3b8;">Reference ID: <strong>${escapeHtml(payload.referenceId)}</strong></p>` : ''}
+        ${payload.referenceId ? `<p style="margin:0 0 8px; font-size:12px; color:#94a3b8;">Reference ID: <strong>${escapeHtml(payload.referenceId)}</strong></p>` : ''}
+        <p style="margin:0 0 14px; font-size:11px; color:#64748b;">Recorded at: ${escapeHtml(timestamp)}</p>
         <p style="margin:0; font-size:12px; color:#64748b;">Sent automatically to ${escapeHtml(recipient)} from Elvora Vision.</p>
       </div>
     `;
+    const plainText = `[${eventTypeLabel}] ${payload.title}\n\n${payload.body}${payload.referenceId ? `\nReference: ${payload.referenceId}` : ''}\nRecorded at: ${timestamp}\nTarget: ${recipient}`;
 
     // Option 1: SMTP / Gmail App Password
     if (process.env.SMTP_USER && process.env.SMTP_PASS) {
@@ -278,7 +317,7 @@ export const pushNotificationService = {
           from: `"Elvora Vision Alerts" <${process.env.SMTP_USER}>`,
           to: recipient,
           subject,
-          text: `${payload.title}\n\n${payload.body}${payload.referenceId ? `\nReference: ${payload.referenceId}` : ''}`,
+          text: plainText,
           html,
         });
 
@@ -301,7 +340,7 @@ export const pushNotificationService = {
             from: process.env.RESEND_FROM || 'Elvora Vision <onboarding@resend.dev>',
             to: [recipient],
             subject,
-            text: `${payload.title}\n\n${payload.body}`,
+            text: plainText,
             html,
           }),
         });

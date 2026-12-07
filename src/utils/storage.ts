@@ -1,4 +1,4 @@
-import { WebsiteListing, PublicSettings, FAQItem } from '../types';
+import { WebsiteListing, PublicSettings, FAQItem, PublicTeamMember } from '../types';
 import { safeFetchJson } from './api';
 import { firestoreService } from './firestoreService';
 import { auth } from '../firebase';
@@ -8,6 +8,7 @@ import {
   INITIAL_LISTINGS,
   INITIAL_FAQS,
   INITIAL_CATEGORIES,
+  INITIAL_PUBLIC_TEAM,
 } from './initialData';
 
 export {
@@ -15,6 +16,7 @@ export {
   INITIAL_LISTINGS,
   INITIAL_FAQS,
   INITIAL_CATEGORIES,
+  INITIAL_PUBLIC_TEAM,
 };
 
 // Helper to broadcast changes between tabs/components
@@ -161,6 +163,32 @@ export const storageService = {
 
     localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
     return INITIAL_CATEGORIES;
+  },
+
+  // Load Public Team Showcase (Cloud Firestore first)
+  async getPublicTeam(): Promise<PublicTeamMember[]> {
+    try {
+      const cloudTeam = await firestoreService.getPublicTeam();
+      if (cloudTeam && cloudTeam.length > 0) {
+        localStorage.setItem(STORAGE_KEYS.PUBLIC_TEAM, JSON.stringify(cloudTeam));
+        return cloudTeam;
+      }
+    } catch (err) {
+      console.warn('Firestore getPublicTeam fallback:', err);
+    }
+
+    const cached = localStorage.getItem(STORAGE_KEYS.PUBLIC_TEAM);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {
+        // ignore
+      }
+    }
+
+    localStorage.setItem(STORAGE_KEYS.PUBLIC_TEAM, JSON.stringify(INITIAL_PUBLIC_TEAM));
+    return INITIAL_PUBLIC_TEAM;
   },
 
   // Save or Update Listing (Cloud Firestore primary + optional API sync + local cache)

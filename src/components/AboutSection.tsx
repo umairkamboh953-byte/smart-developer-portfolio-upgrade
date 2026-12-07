@@ -1,12 +1,15 @@
 import React from 'react';
 import { Code2, Cpu, Globe, CheckCircle2, ShieldCheck, Terminal, Award, ArrowRight } from 'lucide-react';
+import { PublicTeamMember } from '../types';
+import { TeamSection } from './TeamSection';
 
 interface AboutSectionProps {
   onExplore: () => void;
   onRequestCustom: () => void;
+  teamMembers?: PublicTeamMember[];
 }
 
-export const AboutSection: React.FC<AboutSectionProps> = ({ onExplore, onRequestCustom }) => {
+export const AboutSection: React.FC<AboutSectionProps> = ({ onExplore, onRequestCustom, teamMembers = [] }) => {
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16 animate-in fade-in duration-300">
       <div className="text-center max-w-3xl mx-auto space-y-4">
@@ -87,6 +90,12 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onExplore, onRequest
           </div>
         </div>
       </div>
+
+      {teamMembers.length > 0 && (
+        <div className="pt-4 border-t border-white/[0.08]">
+          <TeamSection members={teamMembers} embedded />
+        </div>
+      )}
 
       <div className="p-8 rounded-3xl border border-white/10 bg-[#0c0f1c] text-center space-y-4 max-w-3xl mx-auto">
         <h3 className="text-xl font-bold text-white">Ready to elevate your online presence?</h3>

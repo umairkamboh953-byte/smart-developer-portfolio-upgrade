@@ -16,6 +16,7 @@ interface PurchaseOrderModalProps {
   customerUser?: User | null;
   customerProfile?: CustomerProfile | null;
   onCustomerSignedIn?: (profile: CustomerProfile) => void;
+  initialAddons?: string[];
 }
 
 const PAYMENT_METHODS = [
@@ -53,7 +54,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onOrderCreated,
   customerUser,
   customerProfile,
-  onCustomerSignedIn
+  onCustomerSignedIn,
+  initialAddons
 }) => {
   const [customerName, setCustomerName] = useState(
     () => customerProfile?.displayName || customerUser?.displayName || ''
@@ -67,7 +69,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   );
   const [licenseType, setLicenseType] = useState('Single Commercial License');
   const [selectedMethod, setSelectedMethod] = useState('Bank Transfer');
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>(() => initialAddons || []);
   const [loading, setLoading] = useState(false);
   const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);

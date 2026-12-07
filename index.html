@@ -1,118 +1,32 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Elvora Vision — Premium Website Portfolio &amp; Marketplace</title>
-    <meta name="theme-color" content="#111827" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Elvora" />
-    <link rel="manifest" href="/manifest.webmanifest?v=3" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=3" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
-    <meta name="description" content="Elvora Vision — Building Digital Excellence. Discover ready-made websites, buy complete source code, and order custom web solutions designed for high-growth businesses worldwide." />
-    <meta property="og:title" content="Elvora Vision — Premium Website Portfolio &amp; Marketplace" />
-    <meta property="og:description" content="Elvora Vision — Building Digital Excellence. Discover ready-made websites, buy complete source code, and order custom web solutions designed for high-growth businesses worldwide." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Developer — Elvora Vision | Premium Website Marketplace</title>
+    <meta
+      name="description"
+      content="Premium Website Portfolio & Marketplace - Discover ready-made websites, buy websites with complete code, and order custom web solutions from Elvora Vision."
+    />
+    <meta property="og:title" content="Smart Developer — Elvora Vision" />
+    <meta
+      property="og:description"
+      content="Discover ready-made websites, buy complete websites, and order custom web solutions designed to help businesses establish a powerful online presence."
+    />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" as="image" href="/assets/images/agency_hero_banner-768w.webp" imagesrcset="/assets/images/agency_hero_banner-480w.webp 480w, /assets/images/agency_hero_banner-768w.webp 768w, /assets/images/agency_hero_banner-1200w.webp 1200w" imagesizes="100vw" fetchpriority="high" type="image/webp" />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+    <meta name="theme-color" content="#08090E" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
-  <body class="bg-[#08090E] text-slate-100 antialiased selection:bg-blue-600/30 selection:text-blue-200">
+  <body class="bg-[#08090E] text-slate-100 antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <!-- Deferred Botpress Webchat Integration (non-blocking, zero DOM polling) -->
-    <script>
-      (function() {
-        var origAttachShadow = Element.prototype.attachShadow;
-        Element.prototype.attachShadow = function(init) {
-          var shadow = origAttachShadow.call(this, init);
-          try {
-            var style = document.createElement('style');
-            style.textContent = '.bpFabWrapper,.bpFab,[data-name="fab"],.bpFabContainer,.bpUnreadMessage{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;width:0!important;height:0!important;position:absolute!important;left:-9999px!important;}';
-            shadow.appendChild(style);
-          } catch(e) {}
-          return shadow;
-        };
-
-        var hideFab = function(el) {
-          if (!el || !el.style) return;
-          el.style.setProperty('display', 'none', 'important');
-          el.style.setProperty('visibility', 'hidden', 'important');
-          el.style.setProperty('opacity', '0', 'important');
-          el.style.setProperty('pointer-events', 'none', 'important');
-        };
-
-        var FAB_SELECTOR = '.bpFabWrapper, .bpFab, [data-name="fab"], .bpFabContainer';
-        var observer = null;
-        var startObserver = function() {
-          if (observer || !document.body) return;
-          observer = new MutationObserver(function(mutations) {
-            for (var i = 0; i < mutations.length; i++) {
-              var added = mutations[i].addedNodes;
-              for (var j = 0; j < added.length; j++) {
-                var node = added[j];
-                if (node && node.nodeType === 1) {
-                  if (node.matches && node.matches(FAB_SELECTOR)) hideFab(node);
-                  if (node.querySelectorAll) {
-                    node.querySelectorAll(FAB_SELECTOR).forEach(hideFab);
-                  }
-                }
-              }
-            }
-          });
-          observer.observe(document.body, { childList: true, subtree: true });
-        };
-
-        var cuteRobotIcon = '/assets/images/cute-robot-160.webp';
-        var botpressStarted = false;
-        var patchBotpressInit = function() {
-          if (window.botpress && typeof window.botpress.init === 'function' && !window.botpress.__elvoraPatched) {
-            var originalInit = window.botpress.init;
-            window.botpress.__elvoraPatched = true;
-            window.botpress.init = function(options) {
-              try {
-                if (options && options.configuration) {
-                  options.configuration.fabImage = cuteRobotIcon;
-                  options.configuration.botAvatar = cuteRobotIcon;
-                }
-              } catch (e) {}
-              return originalInit.call(this, options);
-            };
-          }
-        };
-
-        window.__loadElvoraBotpress = function() {
-          if (botpressStarted) return;
-          botpressStarted = true;
-          startObserver();
-          var injectScript = document.createElement('script');
-          injectScript.src = 'https://cdn.botpress.cloud/webchat/v5.0/inject.js';
-          injectScript.async = true;
-          injectScript.onload = function() {
-            patchBotpressInit();
-            var cfgScript = document.createElement('script');
-            cfgScript.src = 'https://files.bpcontent.cloud/2026/10/14/05/20261014051227-28N8EKMJ.js';
-            cfgScript.async = true;
-            cfgScript.onload = patchBotpressInit;
-            document.body.appendChild(cfgScript);
-          };
-          document.body.appendChild(injectScript);
-        };
-
-        window.addEventListener('load', function() {
-          if ('requestIdleCallback' in window) {
-            window.requestIdleCallback(function() { window.__loadElvoraBotpress(); }, { timeout: 3500 });
-          } else {
-            window.setTimeout(function() { window.__loadElvoraBotpress(); }, 2500);
-          }
-        }, { once: true });
-      })();
-    </script>
   </body>
 </html>

@@ -126,6 +126,17 @@ export interface TeamMember {
   addedBy: string;
 }
 
+export interface PublicTeamMember {
+  id: string;
+  name: string;
+  role: string;
+  workSummary?: string;
+  imageUrl: string;
+  order?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface NotificationSettings {
   notificationEmail: string;
   pushEnabled: boolean;
