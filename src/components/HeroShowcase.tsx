@@ -304,11 +304,11 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   return (
     <section
       ref={sectionRef}
-      className="relative pt-10 pb-20 sm:pt-20 sm:pb-24 md:pt-24 md:pb-28 lg:py-32 min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-5rem)] flex items-center overflow-hidden border-b border-white/[0.1] bg-[#0a0f1e]"
+      className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 md:pt-24 md:pb-28 lg:py-32 min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] flex items-center overflow-hidden border-b border-white/[0.08] bg-[#07080A]"
     >
-      {/* Full-Screen Hero Background Layer (Bright studio showcase + Seamless Video Loop + Balanced Readability Scrim) */}
+      {/* Full-Screen Hero Background Layer (Bright studio showcase + Seamless Video Loop + Measured Contrast Scrim) */}
       <div
-        className="absolute inset-0 pointer-events-none select-none overflow-hidden bg-[#0a0f1e]"
+        className="absolute inset-0 pointer-events-none select-none overflow-hidden bg-[#07080A]"
         aria-hidden="true"
       >
         {/* Crisp studio fallback backdrop (bright & focused on mobile and desktop) */}
@@ -327,7 +327,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             fetchPriority="high"
             decoding="sync"
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-cover object-[76%_38%] sm:object-[68%_42%] lg:object-center brightness-125 contrast-105 saturate-115 transition-opacity duration-500 ${
+            className={`w-full h-full object-cover object-[76%_38%] sm:object-[68%_42%] lg:object-center brightness-120 contrast-105 saturate-110 transition-opacity duration-500 ${
               videoReady && !videoFailed ? 'opacity-0' : 'opacity-95'
             }`}
           />
@@ -344,7 +344,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
               playsInline
               preload="auto"
               style={{ objectFit: 'cover', zIndex: 1 }}
-              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-115 contrast-105 opacity-0 transition-opacity duration-500 pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-110 contrast-105 opacity-0 transition-opacity duration-500 pointer-events-none"
             />
             <video
               ref={vid2Ref}
@@ -353,49 +353,54 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
               playsInline
               preload="auto"
               style={{ objectFit: 'cover', zIndex: 0 }}
-              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-115 contrast-105 opacity-0 pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-110 contrast-105 opacity-0 pointer-events-none"
             />
           </>
         )}
 
-        {/* Measured Readability Scrims (Keeps studio scene bright while preserving >4.5:1 text contrast) */}
+        {/* Measured Readability Scrims */}
         <div
-          className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#090e1c]/45 via-[#090e1c]/25 to-[#08090E]/90"
+          className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/55 via-[#07080A]/35 to-[#07080A]/94"
           style={{ zIndex: 2 }}
         />
         <div
-          className="lg:hidden absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,12,26,0.58)_0%,rgba(8,12,26,0.18)_65%,transparent_100%)]"
+          className="lg:hidden absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(7,8,10,0.58)_0%,rgba(7,8,10,0.18)_68%,transparent_100%)]"
           style={{ zIndex: 3 }}
         />
         <div
-          className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#08090E]/82 via-[#08090E]/40 to-transparent"
+          className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/88 via-[#07080A]/45 to-transparent"
           style={{ zIndex: 2 }}
         />
         <div
-          className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#08090E]/20 via-transparent to-[#08090E]/90"
+          className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/25 via-transparent to-[#07080A]/92"
           style={{ zIndex: 3 }}
         />
       </div>
 
-      {/* Vibrant ambient studio illumination on both mobile and desktop */}
+      {/* Subtle architectural rim glow */}
       <div
-        className="absolute -top-12 left-1/2 lg:left-1/4 -translate-x-1/2 w-[120%] max-w-[720px] h-[340px] sm:h-[420px] bg-gradient-to-b from-sky-400/25 via-blue-500/15 to-transparent blur-3xl pointer-events-none z-[4]"
-        aria-hidden="true"
-      />
-      <div
-        className="lg:hidden absolute bottom-10 right-0 w-64 h-64 bg-blue-500/20 blur-3xl rounded-full pointer-events-none z-[4]"
+        className="absolute -top-16 left-1/2 lg:left-1/4 -translate-x-1/2 w-[110%] max-w-[680px] h-[320px] bg-gradient-to-b from-sky-400/15 via-blue-500/8 to-transparent blur-3xl pointer-events-none z-[4]"
         aria-hidden="true"
       />
 
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Typographic Hierarchy & Primary CTAs */}
-          <div className="lg:col-span-7 space-y-4 sm:space-y-6 text-center lg:text-left">
+          <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
+            <div
+              data-hero-fade
+              className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-medium tracking-[0.14em] uppercase text-sky-300/95"
+            >
+              <span>Elvora Vision Studio</span>
+              <span aria-hidden="true" className="text-white/30">·</span>
+              <span className="text-zinc-200">Production Web Engineering</span>
+            </div>
+
             {/* Word-by-word masked headline rise */}
             <h1
               aria-label="Premium Websites. Built to Grow Your Business."
-              className="font-extrabold tracking-tight text-white leading-[1.12] text-3xl sm:text-4xl md:text-5xl lg:text-6xl drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)] [text-wrap:balance]"
-              style={{ fontSize: 'clamp(1.95rem, 4.7vw, 3.65rem)' }}
+              className="font-extrabold tracking-[-0.03em] text-white leading-[1.08] text-3xl sm:text-4xl md:text-5xl lg:text-6xl drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] [text-wrap:balance]"
+              style={{ fontSize: 'clamp(2.05rem, 4.8vw, 3.75rem)' }}
             >
               <span className="inline">
                 {LEAD_WORDS.map((word, idx) => (
@@ -417,7 +422,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                     <span className="inline-block overflow-hidden align-top pb-[0.14em] -mb-[0.14em]">
                       <span
                         data-hero-word
-                        className="inline-block text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-300 to-blue-400 drop-shadow-[0_2px_16px_rgba(56,189,248,0.35)]"
+                        className="inline-block text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-sky-200"
                       >
                         {word}
                       </span>
@@ -433,22 +438,22 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             {/* Supporting Text */}
             <p
               data-hero-fade
-              className="text-sm sm:text-base md:text-lg text-slate-100 max-w-xl mx-auto lg:mx-0 leading-relaxed drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)]"
+              className="text-sm sm:text-base md:text-[17px] text-zinc-200 max-w-xl mx-auto lg:mx-0 leading-relaxed drop-shadow-[0_2px_16px_rgba(0,0,0,0.9)]"
             >
-              Discover ready-made websites and professional custom web solutions designed to help businesses establish a powerful online presence.
+              Discover ready-made websites and bespoke web applications engineered for modern businesses seeking a decisive online presence.
             </p>
 
             {/* Interactive Motion Spring CTAs */}
             <div
               data-hero-fade
-              className="pt-1.5 sm:pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-4"
+              className="pt-1 sm:pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3"
             >
               <motion.button
                 onClick={onExplore}
-                whileHover={{ y: -2, scale: 1.015 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-3.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-xl shadow-lg shadow-sky-500/30 border border-sky-300/30 transition-all flex items-center justify-center gap-2 cursor-pointer group"
+                className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-xl shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition-all flex items-center justify-center gap-2 cursor-pointer group"
               >
                 <span>Explore Websites</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
@@ -456,47 +461,47 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
 
               <motion.button
                 onClick={onRequestCustom}
-                whileHover={{ y: -2, scale: 1.015 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-3.5 text-sm font-semibold text-white bg-slate-900/75 backdrop-blur-md hover:bg-slate-800/85 border border-white/25 hover:border-sky-300/50 rounded-xl shadow-lg shadow-black/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-white bg-[#0C0E13]/75 backdrop-blur-md hover:bg-white/[0.12] border border-white/25 hover:border-white/45 rounded-xl shadow-lg shadow-black/40 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Request a Custom Website</span>
               </motion.button>
             </div>
 
-            {/* Hairline divider draw + Sub-hero trust attributes */}
-            <div className="pt-3 sm:pt-6 max-w-xl mx-auto lg:mx-0">
+            {/* Unified Architectural Bottom Specification Bar (No boxy clutter) */}
+            <div className="pt-4 sm:pt-6 max-w-xl mx-auto lg:mx-0">
               <div
                 data-hero-rule
-                className="h-px w-full bg-gradient-to-r from-sky-400/60 via-white/30 to-transparent mb-3.5 sm:mb-6"
+                className="h-px w-full bg-gradient-to-r from-white/35 via-white/15 to-transparent mb-4 sm:mb-5"
                 aria-hidden="true"
               />
               <div
                 data-hero-fade
-                className="grid grid-cols-3 gap-2 sm:gap-4 text-center sm:text-left"
+                className="grid grid-cols-3 divide-x divide-white/15 text-center sm:text-left"
               >
-                <div className="px-2 py-2.5 sm:p-0 rounded-xl sm:rounded-none bg-slate-950/60 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border border-white/15 sm:border-0">
+                <div className="pr-2 sm:pr-5">
                   <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
                     Full Source Code
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-sky-200/85 sm:text-slate-300 mt-0.5 leading-tight">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
                     Clean &amp; unminified
                   </div>
                 </div>
-                <div className="px-2 py-2.5 sm:p-0 rounded-xl sm:rounded-none bg-slate-950/60 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border border-white/15 sm:border-0">
+                <div className="px-2 sm:px-5">
                   <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
                     Live Web Demos
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-sky-200/85 sm:text-slate-300 mt-0.5 leading-tight">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
                     Desktop &amp; mobile
                   </div>
                 </div>
-                <div className="px-2 py-2.5 sm:p-0 rounded-xl sm:rounded-none bg-slate-950/60 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border border-white/15 sm:border-0">
+                <div className="pl-2 sm:pl-5">
                   <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
                     Global Delivery
                   </div>
-                  <div className="text-[10px] sm:text-[11px] text-sky-200/85 sm:text-slate-300 mt-0.5 leading-tight">
+                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
                     US, UK, PK, CA, AU
                   </div>
                 </div>

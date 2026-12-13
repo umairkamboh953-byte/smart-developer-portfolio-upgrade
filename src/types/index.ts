@@ -165,3 +165,15 @@ export interface PushSubscriptionRecord {
   deviceLabel?: string;
   updatedAt: string;
 }
+
+export interface WebsiteNotificationItem {
+  id: string;
+  type: 'order' | 'inquiry' | 'listing' | 'account' | 'system';
+  title: string;
+  message: string;
+  url?: string;
+  targetView?: 'home' | 'marketplace' | 'orders' | 'admin';
+  read: boolean;
+  createdAt: string;
+}
+

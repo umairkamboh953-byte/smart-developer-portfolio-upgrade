@@ -221,6 +221,7 @@ export const pushNotificationService = {
   async sendPushToCustomer(payload: {
     uid?: string;
     email?: string;
+    broadcastToCustomers?: boolean;
     title: string;
     body: string;
     url?: string;
@@ -231,6 +232,7 @@ export const pushNotificationService = {
     const cleanEmail = payload.email?.toLowerCase().trim();
 
     const targets = allSubs.filter((s) => {
+      if (payload.broadcastToCustomers) return true;
       if (cleanUid && s.uid && s.uid === cleanUid) return true;
       if (cleanEmail && s.email && s.email === cleanEmail) return true;
       return false;

@@ -32,67 +32,88 @@ export const WhyChooseUs: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 border-b border-white/[0.08] relative">
+    <section className="py-20 sm:py-24 border-b border-white/[0.07] bg-[#07080A] relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="text-center max-w-2xl mx-auto mb-16 space-y-3"
+          className="flex flex-col lg:flex-row lg:items-end justify-between mb-12 sm:mb-14 gap-5"
         >
-          <div className="text-xs font-semibold text-blue-400">Engineering Standards</div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Why Choose Elvora Vision?
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300">
-            Every website is designed and coded with commercial grade rigor, ensuring your business launches on a dependable foundation.
+          <div className="space-y-2 max-w-xl">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+              Engineering Standards
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
+              Why Choose Elvora Vision?
+            </h2>
+          </div>
+          <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed">
+            Every website is designed and coded with commercial-grade rigor, ensuring your business launches on a fast, maintainable foundation.
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {/* Flagship Assurance Bento Card spanning 2 cols on desktop */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="md:col-span-2 lg:col-span-2 p-7 sm:p-8 rounded-2xl border border-white/[0.12] bg-gradient-to-br from-[#121620] via-[#0C0E13] to-[#090B0F] flex flex-col justify-between gap-6 relative overflow-hidden group"
+          >
+            <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 bg-sky-500/10 blur-3xl rounded-full" aria-hidden="true" />
+            <div className="space-y-3 max-w-xl relative z-10">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+                Client Assurance
+              </div>
+              <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                Deliverable Integrity &amp; Zero Lock-In
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                No obscured files, encrypted templates, or proprietary lock-in. You receive clean, unminified TypeScript &amp; React source code with full commercial rights for your business or agency clients.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 border-t border-white/[0.07] text-xs text-emerald-400 font-medium relative z-10">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Full commercial rights included</span>
+              </div>
+              <div className="flex items-center gap-2 text-zinc-300">
+                <CheckCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>Direct deployment guidance</span>
+              </div>
+            </div>
+          </motion.div>
+
           {pillars.map((pillar, idx) => {
             const Icon = pillar.icon;
+            const indexLabel = String(idx + 1).padStart(2, '0');
             return (
               <motion.div
                 key={idx}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.5, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
-                className="p-6 rounded-2xl border border-white/[0.08] bg-[#0d101d] space-y-3 hover:border-sky-400/30 hover:-translate-y-1 transition-all duration-300"
+                transition={{ duration: 0.5, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+                className="p-6 rounded-2xl border border-white/[0.08] bg-[#0C0E13] hover:border-white/[0.18] hover:bg-[#11141C] transition-all duration-300 flex flex-col justify-between gap-4"
               >
-                <div className="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-500/25 flex items-center justify-center text-blue-400">
-                  <Icon className="w-5 h-5" />
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-sky-400">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className="font-mono text-[11px] font-semibold text-zinc-500">
+                    {indexLabel}
+                  </span>
                 </div>
-                <h3 className="text-base font-bold text-white">{pillar.title}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">{pillar.description}</p>
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold text-white">{pillar.title}</h3>
+                  <p className="text-xs text-zinc-400 leading-relaxed">{pillar.description}</p>
+                </div>
               </motion.div>
             );
           })}
-
-          {/* Guarantee card */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.5, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="p-6 rounded-2xl border border-blue-500/30 bg-gradient-to-br from-blue-950/40 to-slate-900/60 space-y-4 flex flex-col justify-between hover:border-sky-400/45 hover:-translate-y-1 transition-all duration-300"
-          >
-            <div className="space-y-2">
-              <div className="text-xs uppercase tracking-wider text-blue-400 font-semibold">
-                Client Assurance
-              </div>
-              <h3 className="text-base font-bold text-white">Deliverable Integrity</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                No obscured files or locked libraries. You own the code completely for personal or client commercial projects.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Full commercial rights included</span>
-            </div>
-          </motion.div>
         </div>
       </div>
     </section>

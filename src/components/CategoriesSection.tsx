@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ShoppingBag,
   Building2,
@@ -79,19 +79,57 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   onSelectCategory,
   listings
 }) => {
+  const [bannerError, setBannerError] = useState(false);
+
   return (
-    <section className="py-12 sm:py-20 border-b border-white/[0.08] relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-12 gap-3 sm:gap-4">
-          <div className="space-y-1.5 sm:space-y-2">
-            <div className="text-xs font-semibold text-blue-400">Curated Specializations</div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Industry-Specific Website Solutions
-            </h2>
+    <section className="py-16 sm:py-24 border-b border-white/[0.07] bg-[#0A0B0F] relative">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12">
+        {/* Bright Studio Multi-Device Showcase Banner */}
+        <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0C0E13] shadow-2xl">
+          <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+            {!bannerError && (
+              <img
+                src="/assets/images/banner_catalog_showcase_1797159225258.jpg"
+                alt=""
+                width={1376}
+                height={768}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setBannerError(true)}
+                className="w-full h-full object-cover object-[72%_45%] sm:object-center brightness-115 contrast-105 saturate-110 opacity-95"
+              />
+            )}
+            {/* Measured contrast scrims */}
+            <div className="lg:hidden absolute inset-0 bg-gradient-to-t from-[#07080A]/94 via-[#07080A]/70 to-[#07080A]/30" />
+            <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/94 via-[#07080A]/68 to-[#07080A]/15" />
+            <div className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/20 via-transparent to-[#07080A]/80" />
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-            Every template is tailored for industry workflows, from responsive product carousels to multi-tier booking engines.
-          </p>
+
+          <div className="relative z-10 p-6 sm:p-10 md:p-12 flex flex-col md:flex-row md:items-end justify-between gap-6 min-h-[220px] sm:min-h-[260px]">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+                <span>Curated Specializations</span>
+                <span aria-hidden="true" className="text-white/30">·</span>
+                <span className="text-zinc-200">9 Core Industries</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.8)]">
+                Industry-Specific Website Solutions
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-200 max-w-xl leading-relaxed drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)]">
+                Every template is tailored for real industry workflows, from responsive product carousels and property portals to multi-tier SaaS platforms.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectCategory('E-commerce Stores')}
+              className="self-start md:self-end shrink-0 min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold text-[#07080A] bg-white hover:bg-zinc-200 shadow-lg transition-all flex items-center gap-2 cursor-pointer group"
+            >
+              <span>Browse Popular Stores</span>
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -103,29 +141,30 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
               <div
                 key={cat.id}
                 onClick={() => onSelectCategory(cat.id)}
-                className="group p-4 sm:p-6 rounded-2xl border border-white/[0.08] bg-[#0c0f1a] hover:border-blue-500/40 hover:bg-[#111526] transition-all duration-300 cursor-pointer flex flex-col justify-between active:scale-[0.99]"
+                className="group p-5 sm:p-6 rounded-2xl border border-white/[0.08] bg-[#0C0E13] hover:border-white/[0.2] hover:bg-[#12151E] transition-all duration-300 cursor-pointer flex flex-col justify-between active:scale-[0.99] relative overflow-hidden"
               >
-                <div className="space-y-3 sm:space-y-4">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                    <Icon className="w-5 h-5" />
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-sky-400 group-hover:border-sky-400/30 group-hover:bg-sky-400/10 transition-colors">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
+                      {count > 0 ? `${count} available` : 'Custom build'}
+                    </span>
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm sm:text-base font-bold text-white group-hover:text-blue-400 transition-colors">
-                        {cat.title}
-                      </h3>
-                      <span className="text-[10px] sm:text-[11px] text-slate-400 font-mono shrink-0">
-                        {count > 0 ? `${count} available` : 'Custom build'}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
+                    <h3 className="text-sm sm:text-base font-bold text-white group-hover:text-sky-300 transition-colors">
+                      {cat.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">
                       {cat.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-3 sm:pt-4 mt-3 sm:mt-4 border-t border-white/[0.05] flex items-center justify-between text-xs text-slate-400 group-hover:text-white transition-colors min-h-[36px]">
+                <div className="pt-4 mt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400 group-hover:text-white transition-colors">
                   <span className="font-medium">Explore category</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>

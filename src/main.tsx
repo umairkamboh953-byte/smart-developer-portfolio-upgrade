@@ -9,38 +9,41 @@ createRoot(document.getElementById('root')!).render(
   </ErrorBoundary>
 );
 
-// Register production Service Worker after initial load & idle.
-// Skip in Vite dev mode and ais-dev-* proxy hosts where /dev-sw.js sits behind an auth redirect.
-if (
-  typeof window !== 'undefined' &&
-  'serviceWorker' in navigator &&
-  import.meta.env.PROD &&
-  !window.location.hostname.startsWith('ais-dev-')
-) {
+// Register PWA or dedicated notification Service Worker for mobile & desktop notification bar alerts
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const initSW = async () => {
     try {
-      const probe = await fetch('/sw.js', {
-        method: 'GET',
-        credentials: 'same-origin',
-        redirect: 'manual',
-      });
-      const contentType = probe.headers.get('content-type') || '';
-      if (probe.type === 'opaqueredirect' || !probe.ok || !contentType.includes('javascript')) {
-        return;
+      const canUseProdPwaSw =
+        import.meta.env.PROD && !window.location.hostname.startsWith('ais-dev-');
+
+      if (canUseProdPwaSw) {
+        const probe = await fetch('/sw.js', {
+          method: 'GET',
+          credentials: 'same-origin',
+          redirect: 'manual',
+        });
+        const contentType = probe.headers.get('content-type') || '';
+        if (probe.type !== 'opaqueredirect' && probe.ok && contentType.includes('javascript')) {
+          const { registerSW } = await import('virtual:pwa-register');
+          const updateSW = registerSW({
+            immediate: false,
+            onNeedRefresh() {
+              updateSW(true);
+            },
+            onRegisterError() {
+              // Fall back below
+            },
+          });
+          return;
+        }
       }
 
-      const { registerSW } = await import('virtual:pwa-register');
-      const updateSW = registerSW({
-        immediate: false,
-        onNeedRefresh() {
-          updateSW(true);
-        },
-        onRegisterError() {
-          // Suppress non-fatal registration errors in iframe/redirected contexts
-        },
-      });
+      const existing = await navigator.serviceWorker.getRegistration();
+      if (!existing) {
+        await navigator.serviceWorker.register('/notification-sw.js', { scope: '/' });
+      }
     } catch {
-      // ignore SW registration failure
+      // Ignore SW registration failure in restricted environments
     }
   };
 
@@ -48,9 +51,9 @@ if (
     'load',
     () => {
       if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(() => initSW(), { timeout: 2500 });
+        window.requestIdleCallback(() => initSW(), { timeout: 1500 });
       } else {
-        globalThis.setTimeout(initSW, 1500);
+        globalThis.setTimeout(initSW, 600);
       }
     },
     { once: true }

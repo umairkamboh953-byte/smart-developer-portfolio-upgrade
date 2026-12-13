@@ -651,7 +651,8 @@ export const firestoreService = {
         title: isDirectContact ? `Inquiry Submitted · ${id}` : `Custom Request Submitted · ${id}`,
         body: `Your request for "${payload.businessName}" was received. Our team will respond within 4–12 hours.`,
         tag: `elvora-user-inquiry-${id}`,
-        url: '/'
+        url: '/',
+        type: 'inquiry'
       }).catch(() => {});
       return payload;
     } catch (error) {
@@ -759,7 +760,8 @@ export const firestoreService = {
         title: `Order Placed · ${orderNumber}`,
         body: `Your order for "${privateOrder.websiteTitle}" has been registered. Track anytime with ${orderNumber}.`,
         tag: `elvora-user-order-${orderNumber}`,
-        url: '/'
+        url: '/',
+        type: 'order'
       }).catch(() => {});
       return privateOrder as PurchaseOrder;
     } catch (error) {
@@ -972,7 +974,8 @@ export const firestoreService = {
               title: 'Profile Updated · Elvora Vision',
               body: `Your account details for ${nextProfile.displayName} have been saved.`,
               tag: `elvora-user-profile-${cleanUid}`,
-              url: '/'
+              url: '/',
+              type: 'account'
             }).catch(() => {});
           }
           return nextProfile;
@@ -1003,7 +1006,8 @@ export const firestoreService = {
           title: 'Welcome to Elvora Vision!',
           body: `Your customer account (${freshProfile.email}) is active. Track orders and downloads anytime.`,
           tag: `elvora-user-welcome-${cleanUid}`,
-          url: '/'
+          url: '/',
+          type: 'account'
         }).catch(() => {});
         return freshProfile;
       } catch (error) {

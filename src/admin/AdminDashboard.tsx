@@ -85,8 +85,7 @@ import {
 import {
   showBrowserNotification,
   subscribeDeviceToWebPush,
-  getBackendPushStatus,
-  sendTestPushAndEmail
+  getBackendPushStatus
 } from '../utils/notifications';
 import { auth, isOwnerEmail } from '../firebase';
 
@@ -200,7 +199,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     typeof window !== 'undefined' && sessionStorage.getItem('elvora_admin_notif_dismissed') === 'true'
   );
   const [pushSubLoading, setPushSubLoading] = useState(false);
-  const [sendingTestNotif, setSendingTestNotif] = useState(false);
   const [savingNotifSettings, setSavingNotifSettings] = useState(false);
   const [subscribedDevices, setSubscribedDevices] = useState<PushSubscriptionRecord[]>([]);
   const [liveAdminToast, setLiveAdminToast] = useState<ActivityEvent | null>(null);
@@ -1060,13 +1058,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setSubscribedDevices(devices);
       if (status) setPushStatus(status);
 
-      await showBrowserNotification({
-        title: 'Elvora Vision Mobile Alerts Enabled',
-        body: `Activity alerts are active for ${notifSettings.notificationEmail || 'elvoravision@gmail.com'}.`,
-        tag: `elvora-enabled-${Date.now()}`,
-        url: '/admin'
-      });
-      showNotification('Mobile notification bar alerts enabled on this device!');
+      showNotification('Mobile & desktop notification bar alerts are now active for real events!');
     } catch (err: any) {
       if (typeof Notification !== 'undefined') {
         setPermissionState(Notification.permission);
@@ -1091,23 +1083,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       showNotification('Failed to save notification settings: ' + (err.message || 'Error'));
     } finally {
       setSavingNotifSettings(false);
-    }
-  };
-
-  const handleSendTestAlert = async () => {
-    setSendingTestNotif(true);
-    try {
-      const target = notifSettings.notificationEmail || 'elvoravision@gmail.com';
-      const result = await sendTestPushAndEmail(userEmail, target, token);
-      if (result?.email?.sent) {
-        showNotification(`Test push notification & email dispatched to ${target}!`);
-      } else {
-        showNotification('Test mobile bar notification sent! (Email delivery requires SMTP/Resend env keys)');
-      }
-    } catch (err: any) {
-      showNotification('Test alert error: ' + (err.message || 'Error'));
-    } finally {
-      setSendingTestNotif(false);
     }
   };
 
@@ -3411,21 +3386,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         whenever a new order, customer inquiry, or website activity occurs.
                       </p>
                     </div>
-                    {userRole === 'owner' && (
-                      <button
-                        type="button"
-                        onClick={handleSendTestAlert}
-                        disabled={sendingTestNotif}
-                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer shrink-0"
-                      >
-                        {sendingTestNotif ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Send className="w-4 h-4" />
-                        )}
-                        <span>Send Test Notification</span>
-                      </button>
-                    )}
                   </div>
 
                   {userRole !== 'owner' ? (

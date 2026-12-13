@@ -13,15 +13,15 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 async function getActiveServiceWorkerRegistration(
-  timeoutMs = 1500
+  timeoutMs = 2500
 ): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
   try {
-    const existing = await navigator.serviceWorker.getRegistration();
+    let existing = await navigator.serviceWorker.getRegistration();
     if (!existing) {
-      return null;
+      await navigator.serviceWorker.register('/notification-sw.js', { scope: '/' }).catch(() => null);
     }
     return await Promise.race([
       navigator.serviceWorker.ready,
@@ -37,7 +37,26 @@ export async function showBrowserNotification(params: {
   body: string;
   tag?: string;
   url?: string;
+  type?: 'order' | 'inquiry' | 'listing' | 'account' | 'system';
+  emitWebsiteEvent?: boolean;
 }): Promise<boolean> {
+  const notifTag = params.tag || `elvora-${Date.now()}`;
+
+  if (typeof window !== 'undefined' && params.emitWebsiteEvent !== false) {
+    window.dispatchEvent(
+      new CustomEvent('elvora:website-notification', {
+        detail: {
+          id: notifTag,
+          type: params.type || 'system',
+          title: params.title,
+          message: params.body,
+          url: params.url || '/',
+          createdAt: new Date().toISOString(),
+        },
+      })
+    );
+  }
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return false;
   }
@@ -49,7 +68,7 @@ export async function showBrowserNotification(params: {
     body: params.body,
     icon: '/pwa-192x192.png?v=3',
     badge: '/pwa-192x192.png?v=3',
-    tag: params.tag || `elvora-${Date.now()}`,
+    tag: notifTag,
     renotify: true,
     vibrate: [200, 100, 200],
     data: { url: params.url || '/' },
@@ -293,15 +312,6 @@ export async function subscribeUserToNotifications(params?: {
   }
 
   localStorage.setItem('elvora_user_notifications_enabled', 'true');
-
-  if (!params?.silentSyncOnly) {
-    await showBrowserNotification({
-      title: 'Elvora Vision Alerts Enabled',
-      body: 'You will now receive live updates on your orders and new website releases.',
-      tag: `elvora-user-welcome-${Date.now()}`,
-      url: '/',
-    });
-  }
 
   return {
     permission,

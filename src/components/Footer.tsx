@@ -21,74 +21,80 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenPolicy,
   onOpenOrderStatus
 }) => {
+  const contactBlock = (
+    <>
+      {/* Configured Contact Info */}
+      <div className="pt-1 space-y-2.5">
+        <div className="flex items-center gap-2.5 text-slate-300">
+          <Mail className="w-4 h-4 text-blue-400 shrink-0" />
+          <a
+            href={`mailto:${settings.businessEmail || 'smartbuy9@gmail.com'}`}
+            className="hover:text-white transition-colors break-all"
+          >
+            {settings.businessEmail || 'smartbuy9@gmail.com'}
+          </a>
+        </div>
+
+        {settings.whatsappEnabled && settings.whatsappNumber && (
+          <div className="flex items-center gap-2.5 text-slate-300">
+            <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+            <a
+              href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-emerald-300 transition-colors"
+            >
+              WhatsApp Support ({settings.whatsappNumber})
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Social Media Links */}
+      <div className="pt-2 space-y-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+          Follow Us
+        </span>
+        <SocialLinksBar socialLinks={settings.socialLinks} />
+      </div>
+    </>
+  );
+
   return (
-    <footer className="border-t border-white/[0.08] bg-[#06070c] text-slate-400 text-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          {/* Col 1 & 2: Brand & Contact Info */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-4">
+    <footer className="border-t border-white/[0.07] bg-[#050608] text-zinc-400 text-xs">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-24 sm:py-16">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-8 lg:gap-10">
+          {/* Col 1 & 2: Brand & (on desktop) Contact Info */}
+          <div className="col-span-2 lg:col-span-2 space-y-4">
+            <div className="flex items-center gap-3.5">
               <BrandLogo size="lg" />
               <div>
-                <span className="font-extrabold text-xl tracking-tight text-white block leading-tight">
+                <span className="font-bold text-lg sm:text-xl tracking-tight text-white block leading-tight">
                   Elvora Vision
                 </span>
-                <span className="text-[11px] tracking-widest uppercase text-cyan-400 font-semibold">
+                <span className="text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-sky-400 font-semibold">
                   Building Digital Excellence
                 </span>
               </div>
             </div>
 
-            <p className="text-slate-400 max-w-sm leading-relaxed">
+            <p className="text-zinc-400 max-w-sm leading-relaxed">
               Premium website portfolio and code marketplace for modern businesses. Providing ready-to-deploy web solutions, unminified source code, and custom software development.
             </p>
 
-            {/* Configured Contact Info */}
-            <div className="pt-2 space-y-2">
-              <div className="flex items-center gap-2 text-slate-300">
-                <Mail className="w-4 h-4 text-blue-400 shrink-0" />
-                <a
-                  href={`mailto:${settings.businessEmail || 'smartbuy9@gmail.com'}`}
-                  className="hover:text-white transition-colors"
-                >
-                  {settings.businessEmail || 'smartbuy9@gmail.com'}
-                </a>
-              </div>
-
-              {settings.whatsappEnabled && settings.whatsappNumber && (
-                <div className="flex items-center gap-2 text-slate-300">
-                  <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <a
-                    href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-emerald-300 transition-colors"
-                  >
-                    WhatsApp Support ({settings.whatsappNumber})
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* Social Media Links */}
-            <div className="pt-3 space-y-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
-                Follow Us
-              </span>
-              <SocialLinksBar socialLinks={settings.socialLinks} />
-            </div>
+            <div className="hidden lg:block space-y-4 pt-1">{contactBlock}</div>
           </div>
 
-          {/* Col 3: Navigation */}
-          <div className="space-y-3">
+          {/* Col 3: Navigation (Left side-by-side column on mobile) */}
+          <div className="col-span-1 space-y-3 lg:order-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
-              Navigation
+              Quick Links
             </h4>
-            <ul className="space-y-2">
+            <ul className="space-y-1.5">
               <li>
                 <button
                   onClick={() => onNavigate('home')}
-                  className="hover:text-white transition-colors"
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
                 >
                   Home
                 </button>
@@ -96,7 +102,7 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button
                   onClick={() => onNavigate('marketplace')}
-                  className="hover:text-white transition-colors"
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
                 >
                   Explore Websites
                 </button>
@@ -104,7 +110,7 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button
                   onClick={() => onNavigate('custom')}
-                  className="hover:text-white transition-colors"
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
                 >
                   Custom Development
                 </button>
@@ -112,36 +118,86 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button
                   onClick={() => onNavigate('about')}
-                  className="hover:text-white transition-colors"
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
                 >
-                  About the Developer
+                  About Developer
                 </button>
               </li>
               <li>
                 <button
                   onClick={() => onNavigate('contact')}
-                  className="hover:text-white transition-colors"
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
                 >
-                  Contact Form
+                  Contact Us
                 </button>
               </li>
               <li>
                 <button
                   onClick={onOpenOrderStatus}
-                  className="hover:text-blue-400 transition-colors flex items-center gap-1"
+                  className="py-1 text-left hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  <span>Track Order Status</span>
+                  Track Order Status
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Col 4: Top Categories */}
-          <div className="space-y-3">
+          {/* Col 5: Legal & Admin Portal (Right side-by-side column on mobile) */}
+          <div className="col-span-1 space-y-3 lg:order-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Customer Service
+            </h4>
+            <ul className="space-y-1.5">
+              <li>
+                <button
+                  onClick={() => onOpenPolicy('terms')}
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
+                >
+                  Terms &amp; Conditions
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => onOpenPolicy('privacy')}
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
+                >
+                  Privacy Policy
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => onOpenPolicy('refund')}
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
+                >
+                  Refund Policy
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={onOpenOrderStatus}
+                  className="py-1 text-left hover:text-white transition-colors cursor-pointer"
+                >
+                  Order Tracking
+                </button>
+              </li>
+              <li className="pt-2 mt-1 border-t border-white/[0.06]">
+                <button
+                  onClick={onOpenAdminLogin}
+                  className="py-1 flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <span>Admin Login</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 4: Popular Categories (2-column side-by-side grid on mobile, single column on desktop) */}
+          <div className="col-span-2 lg:col-span-1 space-y-3 lg:order-3 pt-2 lg:pt-0 border-t border-white/[0.06] lg:border-t-0">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
               Popular Categories
             </h4>
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-1.5">
               {[
                 'E-commerce Stores',
                 'Real Estate Websites',
@@ -156,7 +212,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onSelectCategory(cat);
                       onNavigate('marketplace');
                     }}
-                    className="hover:text-white transition-colors text-left"
+                    className="py-1 hover:text-white transition-colors text-left cursor-pointer"
                   >
                     {cat}
                   </button>
@@ -165,56 +221,22 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 5: Legal & Admin Portal */}
-          <div className="space-y-3">
+          {/* Mobile Contact & Social block below side-by-side link columns */}
+          <div className="col-span-2 lg:hidden space-y-3 pt-2 border-t border-white/[0.06]">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
-              Policies & Portal
+              Contact
             </h4>
-            <ul className="space-y-2">
-              <li>
-                <button
-                  onClick={() => onOpenPolicy('terms')}
-                  className="hover:text-white transition-colors"
-                >
-                  Terms of Service
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onOpenPolicy('privacy')}
-                  className="hover:text-white transition-colors"
-                >
-                  Privacy Policy
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onOpenPolicy('refund')}
-                  className="hover:text-white transition-colors"
-                >
-                  Refund Policy
-                </button>
-              </li>
-              <li className="pt-3 border-t border-white/[0.06]">
-                <button
-                  onClick={onOpenAdminLogin}
-                  className="flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors"
-                >
-                  <Lock className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Admin Login</span>
-                </button>
-              </li>
-            </ul>
+            {contactBlock}
           </div>
         </div>
 
         {/* Bottom copyright line */}
-        <div className="pt-12 mt-12 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-400">
+        <div className="pt-8 sm:pt-12 mt-8 sm:mt-12 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left text-[11px] text-slate-400">
           <div>
             © {new Date().getFullYear()} Elvora Vision. All commercial rights reserved.
           </div>
-          <div className="flex items-center gap-4">
-            <span>Serving Pakistan, USA, UK, Canada, Australia & Worldwide</span>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+            <span>Serving Pakistan, USA, UK, Canada, Australia &amp; Worldwide</span>
             <span aria-hidden="true">·</span>
             <span>Unminified Clean Code</span>
           </div>

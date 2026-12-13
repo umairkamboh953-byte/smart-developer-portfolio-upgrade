@@ -28,6 +28,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'newest'>('featured');
   const [techFilter, setTechFilter] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState(false);
 
   // Available unique technologies
   const allTechs = useMemo(() => {
@@ -94,29 +95,55 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
   return (
     <div className="py-8 sm:py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-10 animate-in fade-in duration-300">
-      {/* Page Title & Context */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
-        <div>
-          <div className="text-xs font-semibold text-blue-400">Production Code Catalog</div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            Explore Ready-Made Websites
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-            Browse our full-stack website packages. Inspect live interactive demos, examine included tech stacks, and purchase clean unminified source code.
-          </p>
+      {/* Page Title & Catalog Showcase Banner */}
+      <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0C0E13] shadow-2xl">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          {!bannerError && (
+            <img
+              src="/assets/images/banner_catalog_showcase_1797159225258.jpg"
+              alt=""
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setBannerError(true)}
+              className="w-full h-full object-cover object-[72%_45%] sm:object-center brightness-115 contrast-105 saturate-110 opacity-95"
+            />
+          )}
+          <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/78 via-[#07080A]/72 to-[#07080A]/94" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/94 via-[#07080A]/72 to-[#07080A]/22" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/20 via-transparent to-[#07080A]/80" />
         </div>
 
-        {/* Custom Request Callout */}
-        <button
-          onClick={onRequestCustom}
-          className="self-start md:self-auto min-h-[44px] px-4 py-2.5 text-xs font-semibold text-blue-400 hover:text-white bg-blue-950/40 hover:bg-blue-900/60 border border-blue-800/50 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
-        >
-          <span>Need a custom website? Get a quote →</span>
-        </button>
+        <div className="relative z-10 p-7 sm:p-10 md:p-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+              <span>Production Code Catalog</span>
+              <span aria-hidden="true" className="text-white/30">·</span>
+              <span className="text-zinc-200">Unminified Source Delivery</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
+              Explore Ready-Made Websites
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed drop-shadow-[0_1px_12px_rgba(0,0,0,0.9)]">
+              Browse our full-stack website packages. Inspect live interactive demos, examine included tech stacks, and purchase clean unminified source code.
+            </p>
+          </div>
+
+          {/* Custom Request Callout */}
+          <button
+            type="button"
+            onClick={onRequestCustom}
+            className="self-start md:self-end shrink-0 min-h-[44px] px-5 py-2.5 text-xs font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-xl shadow-lg transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <span>Need a custom website? Get a quote →</span>
+          </button>
+        </div>
       </div>
 
       {/* Search, Category Filter & Sorting Toolbar */}
-      <div className="space-y-3 sm:space-y-4 p-4 sm:p-5 rounded-2xl border border-white/10 bg-[#0c0f1d]">
+      <div className="space-y-3 sm:space-y-4 p-4 sm:p-5 rounded-2xl border border-white/[0.08] bg-[#0C0E13]">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           {/* Real-time Search Input */}
           <div className="md:col-span-8 relative" role="search">

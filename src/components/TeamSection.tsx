@@ -36,7 +36,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ members, embedded = fa
       className={
         embedded
           ? 'py-4 relative'
-          : 'py-20 border-b border-white/[0.08] relative'
+          : 'py-20 sm:py-24 border-b border-white/[0.07] bg-[#0A0B0F] relative'
       }
     >
       <div className={embedded ? 'space-y-10' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}>
@@ -47,17 +47,19 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ members, embedded = fa
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           className={
             embedded
-              ? 'text-center max-w-2xl mx-auto space-y-3'
-              : 'text-center max-w-2xl mx-auto mb-14 space-y-3'
+              ? 'flex flex-col lg:flex-row lg:items-end justify-between gap-4'
+              : 'flex flex-col lg:flex-row lg:items-end justify-between mb-12 sm:mb-14 gap-4'
           }
         >
-          <div className="text-xs font-semibold text-blue-400">
-            Our Studio Team
+          <div className="space-y-2 max-w-xl">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+              Our Studio Team
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
+              Meet the Engineers &amp; Designers
+            </h2>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Meet the Engineers &amp; Designers
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed">
             Every ready-made storefront and custom web application is crafted, reviewed, and supported directly by our core engineering team.
           </p>
         </motion.div>
@@ -76,16 +78,16 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ members, embedded = fa
                   delay: Math.min(idx * 0.07, 0.28),
                   ease: [0.16, 1, 0.3, 1]
                 }}
-                className="rounded-2xl border border-white/[0.08] bg-[#0d101d] overflow-hidden flex flex-col hover:border-sky-400/35 hover:-translate-y-1 transition-all duration-300 group"
+                className="rounded-2xl border border-white/[0.08] bg-[#0C0E13] overflow-hidden flex flex-col hover:border-white/[0.2] hover:-translate-y-1 transition-all duration-300 group"
               >
                 {/* Portrait Frame */}
-                <div className="relative aspect-square w-full bg-[#121626] overflow-hidden">
+                <div className="relative aspect-square w-full bg-[#12151D] overflow-hidden">
                   {imgFailed ? (
-                    <div className="w-full h-full bg-gradient-to-br from-[#141b33] via-[#0e1324] to-[#080a12] flex flex-col items-center justify-center p-6 text-center select-none">
-                      <span className="text-3xl font-extrabold tracking-wider text-blue-300/90">
+                    <div className="w-full h-full bg-gradient-to-br from-[#161A26] via-[#0E1118] to-[#07080A] flex flex-col items-center justify-center p-6 text-center select-none">
+                      <span className="text-3xl font-extrabold tracking-wider text-sky-300/90">
                         {getInitials(member.name)}
                       </span>
-                      <span className="mt-1.5 text-[11px] font-medium text-slate-400">
+                      <span className="mt-1.5 text-[11px] font-medium text-zinc-400">
                         {member.role}
                       </span>
                     </div>
@@ -104,7 +106,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ members, embedded = fa
                   )}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0d101d] via-[#0d101d]/30 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0C0E13] via-[#0C0E13]/35 to-transparent"
                   />
                 </div>
 
@@ -114,13 +116,13 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ members, embedded = fa
                     <h3 className="text-base sm:text-lg font-bold text-white tracking-tight leading-snug">
                       {member.name}
                     </h3>
-                    <p className="text-xs font-semibold text-blue-400 leading-snug">
+                    <p className="text-xs font-medium text-sky-400 leading-snug">
                       {member.role}
                     </p>
                   </div>
 
                   {member.workSummary && (
-                    <p className="text-xs text-slate-400 leading-relaxed pt-1">
+                    <p className="text-xs text-zinc-400 leading-relaxed pt-1">
                       {member.workSummary}
                     </p>
                   )}

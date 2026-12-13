@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import type { User } from 'firebase/auth';
 import { MotionConfig, motion } from 'motion/react';
-import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus, ActivityEvent, PublicTeamMember } from './types';
+import { WebsiteListing, CurrencyCode, PublicSettings, FAQItem, CustomerProfile, OrderStatus, ActivityEvent, PublicTeamMember, WebsiteNotificationItem } from './types';
 import { Navbar } from './components/Navbar';
 import { HeroShowcase } from './components/HeroShowcase';
 import { IntroLoader } from './components/IntroLoader';
@@ -12,6 +12,7 @@ import { TeamSection } from './components/TeamSection';
 import { CustomDevSection } from './components/CustomDevSection';
 import { HowItWorks } from './components/HowItWorks';
 import { FAQSection } from './components/FAQSection';
+import { LaunchBanner } from './components/LaunchBanner';
 import { Footer } from './components/Footer';
 import { WebsiteCard } from './components/WebsiteCard';
 import { ArrowRight, Loader2, BellRing, X } from 'lucide-react';
@@ -103,6 +104,22 @@ export default function App() {
     readNotificationPermission()
   );
   const [ownerLiveAlert, setOwnerLiveAlert] = useState<ActivityEvent | null>(null);
+  const [websiteNotifications, setWebsiteNotifications] = useState<WebsiteNotificationItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('elvora_website_notifications_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.slice(0, 30);
+      }
+    } catch {
+      // ignore parse errors
+    }
+    return [];
+  });
+  const [liveWebsiteToast, setLiveWebsiteToast] = useState<WebsiteNotificationItem | null>(null);
+  const websiteToastTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
+  const knownListingIdsRef = useRef<Set<string>>(new Set());
+  const listingsInitializedRef = useRef(false);
   const lastKnownOrderStatusRef = useRef<Record<string, OrderStatus>>({});
   const ordersInitializedRef = useRef(false);
   const lastKnownInquiryStatusRef = useRef<Record<string, string>>({});
@@ -112,6 +129,98 @@ export default function App() {
   const [adminToken, setAdminToken] = useState<string | null>(() => {
     return localStorage.getItem('smart_developer_admin_token') || null;
   });
+
+  const pushWebsiteNotification = useCallback(
+    (
+      item: Omit<WebsiteNotificationItem, 'read' | 'createdAt'> & { createdAt?: string },
+      options?: { showToast?: boolean }
+    ) => {
+      const normalized: WebsiteNotificationItem = {
+        ...item,
+        read: false,
+        createdAt: item.createdAt || new Date().toISOString()
+      };
+
+      setWebsiteNotifications((prev) => {
+        if (prev.some((existing) => existing.id === normalized.id)) {
+          return prev;
+        }
+        const next = [normalized, ...prev].slice(0, 30);
+        try {
+          localStorage.setItem('elvora_website_notifications_v1', JSON.stringify(next));
+        } catch {
+          // ignore storage quota
+        }
+        return next;
+      });
+
+      if (options?.showToast !== false) {
+        setLiveWebsiteToast(normalized);
+        if (websiteToastTimerRef.current) {
+          globalThis.clearTimeout(websiteToastTimerRef.current);
+        }
+        websiteToastTimerRef.current = globalThis.setTimeout(() => {
+          setLiveWebsiteToast(null);
+        }, 9000);
+      }
+    },
+    []
+  );
+
+  const markAllWebsiteNotificationsRead = useCallback(() => {
+    setWebsiteNotifications((prev) => {
+      const next = prev.map((n) => ({ ...n, read: true }));
+      try {
+        localStorage.setItem('elvora_website_notifications_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const clearAllWebsiteNotifications = useCallback(() => {
+    setWebsiteNotifications([]);
+    setLiveWebsiteToast(null);
+    try {
+      localStorage.removeItem('elvora_website_notifications_v1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Listen to real website notification events dispatched across modals/forms/status listeners
+  useEffect(() => {
+    const handleWebsiteNotificationEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (!detail?.id || !detail?.title || !detail?.message) return;
+      const targetView: WebsiteNotificationItem['targetView'] =
+        detail.url === '/admin'
+          ? 'admin'
+          : detail.type === 'order'
+          ? 'orders'
+          : detail.type === 'listing'
+          ? 'marketplace'
+          : undefined;
+      pushWebsiteNotification({
+        id: String(detail.id),
+        type: detail.type || 'system',
+        title: String(detail.title),
+        message: String(detail.message),
+        url: detail.url,
+        targetView,
+        createdAt: detail.createdAt
+      });
+    };
+
+    window.addEventListener('elvora:website-notification', handleWebsiteNotificationEvent);
+    return () => {
+      window.removeEventListener('elvora:website-notification', handleWebsiteNotificationEvent);
+      if (websiteToastTimerRef.current) {
+        globalThis.clearTimeout(websiteToastTimerRef.current);
+      }
+    };
+  }, [pushWebsiteNotification]);
 
   // Listen to browser navigation popstate
   useEffect(() => {
@@ -200,6 +309,29 @@ export default function App() {
         unsubListings = firestoreService.subscribePublishedListings((items) => {
           setListings(items);
           localStorage.setItem('smart_developer_listings_v2', JSON.stringify(items));
+
+          if (!listingsInitializedRef.current) {
+            items.forEach((item) => knownListingIdsRef.current.add(item.id));
+            listingsInitializedRef.current = true;
+            return;
+          }
+
+          items.forEach((item) => {
+            if (!knownListingIdsRef.current.has(item.id)) {
+              knownListingIdsRef.current.add(item.id);
+              import('./utils/notifications')
+                .then(({ showBrowserNotification }) =>
+                  showBrowserNotification({
+                    title: `New Website Available: ${item.title}`,
+                    body: `${item.category} package is now live with full source code and demo preview.`,
+                    tag: `elvora-new-listing-${item.id}`,
+                    url: '/',
+                    type: 'listing'
+                  })
+                )
+                .catch(() => {});
+            }
+          });
         });
         unsubSettings = firestoreService.subscribePublicSettings((cloudSettings) => {
           const merged = { ...INITIAL_PUBLIC_SETTINGS, ...cloudSettings };
@@ -233,10 +365,16 @@ export default function App() {
             if (owner || member) {
               localStorage.setItem('smart_developer_admin_email', cleanEmail);
               localStorage.setItem('smart_developer_admin_role', owner ? 'owner' : 'member');
-              if (!localStorage.getItem('smart_developer_admin_token')) {
-                const idToken = await user.getIdToken();
-                localStorage.setItem('smart_developer_admin_token', idToken);
-                setAdminToken(idToken);
+              const existingToken = localStorage.getItem('smart_developer_admin_token');
+              if (!existingToken || !existingToken.startsWith('token_')) {
+                const loginRes = await safeFetchJson<{ success: boolean; token?: string }>('/api/admin/google-login', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email: cleanEmail })
+                }).catch(() => null);
+                const resolvedToken = loginRes?.ok && loginRes.data?.token ? loginRes.data.token : await user.getIdToken();
+                localStorage.setItem('smart_developer_admin_token', resolvedToken);
+                setAdminToken(resolvedToken);
               }
             }
           }
@@ -330,7 +468,8 @@ export default function App() {
                   title: `Order ${order.orderNumber}: ${nextStatus}`,
                   body: `Your website package "${order.websiteTitle}" moved from ${prevStatus} to ${nextStatus}.`,
                   tag: `elvora-order-${order.orderNumber}-${nextStatus}`,
-                  url: '/'
+                  url: '/',
+                  type: 'order'
                 }).catch(() => {});
               }
               lastKnownOrderStatusRef.current[order.orderNumber] = nextStatus;
@@ -358,7 +497,8 @@ export default function App() {
                   title: `Inquiry ${inq.id}: ${inq.status}`,
                   body: `Your inquiry for "${inq.businessName}" is now ${inq.status}.`,
                   tag: `elvora-user-inq-${inq.id}-${inq.status}`,
-                  url: '/'
+                  url: '/',
+                  type: 'inquiry'
                 }).catch(() => {});
               }
               lastKnownInquiryStatusRef.current[inq.id] = inq.status;
@@ -429,12 +569,26 @@ export default function App() {
           if (toastTimer) globalThis.clearTimeout(toastTimer);
           toastTimer = globalThis.setTimeout(() => setOwnerLiveAlert(null), 10000);
 
+          pushWebsiteNotification(
+            {
+              id: ev.id,
+              type: ev.type === 'order' ? 'order' : ev.type === 'inquiry' ? 'inquiry' : ev.type === 'listing' ? 'listing' : 'system',
+              title: ev.title,
+              message: ev.message,
+              url: '/admin',
+              targetView: 'admin',
+              createdAt: ev.createdAt
+            },
+            { showToast: false }
+          );
+
           if (cfg.pushEnabled) {
             showBrowserNotification({
               title: `Elvora Vision • ${ev.title}`,
               body: ev.message,
               tag: ev.referenceId ? `elvora-${ev.referenceId}` : ev.id,
-              url: '/admin'
+              url: '/admin',
+              emitWebsiteEvent: false
             }).catch(() => {});
           }
         });
@@ -628,13 +782,17 @@ export default function App() {
       activePolicy
   );
 
+  const handleIntroComplete = useCallback(() => {
+    setHeroIntroPending(false);
+  }, []);
+
   // -------------------------------------------------------------
   // ROUTE 3: PUBLIC WEBSITE (Preserves 100% of existing site)
   // -------------------------------------------------------------
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-[#08090E] text-slate-100 flex flex-col selection:bg-blue-600/30 selection:text-blue-200">
-      <IntroLoader onComplete={() => setHeroIntroPending(false)} />
+    <div className="min-h-screen bg-[#07080A] text-zinc-100 flex flex-col selection:bg-sky-500/30 selection:text-sky-100">
+      <IntroLoader onComplete={handleIntroComplete} />
       {/* Top Bar Contract Navigation */}
       <Navbar
         currentView={currentView}
@@ -647,6 +805,7 @@ export default function App() {
         customerProfile={customerProfile}
         onOpenAccount={() => setAccountModalOpen(true)}
         notificationPermission={notificationPermission}
+        unreadNotificationCount={websiteNotifications.filter((n) => !n.read).length}
         onEnableNotifications={handleEnableNotificationsFromMenu}
         onOpenNotificationPrompt={() => setNotifPromptOpen((prev) => !prev)}
       />
@@ -667,27 +826,29 @@ export default function App() {
             <StatsSection settings={settings} listings={listings} />
 
             {/* Featured Ready-Made Websites */}
-            <section className="py-20 border-b border-white/[0.08] relative">
+            <section className="py-20 sm:py-24 border-b border-white/[0.07] relative">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <motion.div
                   initial={{ opacity: 0, y: 18 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.25 }}
                   transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4"
+                  className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-5"
                 >
                   <div className="space-y-2">
-                    <div className="text-xs font-semibold text-blue-400">Featured Releases</div>
-                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+                      Featured Releases
+                    </div>
+                    <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
                       Turnkey Website Packages
                     </h2>
                   </div>
                   <button
                     onClick={() => navigateTo('marketplace')}
-                    className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 self-start cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:text-white bg-[#0C0E13] hover:bg-[#141720] border border-white/[0.09] hover:border-white/[0.2] rounded-xl transition-colors self-start cursor-pointer group"
                   >
                     <span>View all {listings.length} websites</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </button>
                 </motion.div>
 
@@ -743,6 +904,13 @@ export default function App() {
 
             <div className="content-auto">
               <FAQSection faqs={faqs} />
+            </div>
+
+            <div className="content-auto">
+              <LaunchBanner
+                onExplore={() => navigateTo('marketplace')}
+                onContact={() => navigateTo('contact')}
+              />
             </div>
           </div>
         )}
@@ -893,7 +1061,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Website/App Launch Notification Opt-In Prompt */}
+      {/* Website/App Notification Center & Opt-In Prompt */}
       {(overlaysMounted || notifPromptOpen) && (
         <Suspense fallback={null}>
           <NotificationPromptBanner
@@ -904,6 +1072,32 @@ export default function App() {
             onCloseManual={() => setNotifPromptOpen(false)}
             hideWhenModalOpen={anyModalOpen}
             onPermissionChanged={(perm) => setNotificationPermission(perm)}
+            notifications={websiteNotifications}
+            onMarkAllRead={markAllWebsiteNotificationsRead}
+            onClearAll={clearAllWebsiteNotifications}
+            onSelectNotification={(item) => {
+              setWebsiteNotifications((prev) => {
+                const next = prev.map((n) => (n.id === item.id ? { ...n, read: true } : n));
+                try {
+                  localStorage.setItem('elvora_website_notifications_v1', JSON.stringify(next));
+                } catch {
+                  // ignore
+                }
+                return next;
+              });
+              setNotifPromptOpen(false);
+              if (item.targetView === 'admin' || item.url === '/admin') {
+                navigateToPath('/admin');
+              } else if (item.targetView === 'orders') {
+                if (firebaseUser) {
+                  setAccountModalOpen(true);
+                } else {
+                  setOrderStatusOpen(true);
+                }
+              } else if (item.targetView === 'marketplace') {
+                navigateTo('marketplace');
+              }
+            }}
           />
         </Suspense>
       )}
@@ -923,6 +1117,38 @@ export default function App() {
             onClose={() => setActivePolicy(null)}
           />
         </Suspense>
+      )}
+
+      {/* Live Website Notification Bar Toast for Real Events */}
+      {liveWebsiteToast && !ownerLiveAlert && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-2xl bg-[#0d1428]/96 backdrop-blur-xl border border-sky-400/45 shadow-2xl shadow-black/75 text-slate-100 animate-in fade-in slide-in-from-top-3 duration-300"
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                  Elvora Vision · {liveWebsiteToast.type}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLiveWebsiteToast(null)}
+                  className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-xs font-bold text-white leading-snug">{liveWebsiteToast.title}</p>
+              <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">{liveWebsiteToast.message}</p>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Live Owner Activity Toast Banner when browsing public site */}

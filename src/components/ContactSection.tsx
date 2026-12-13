@@ -24,6 +24,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
     getNotificationPermissionState()
   );
   const [enablingNotif, setEnablingNotif] = useState(false);
+  const [bannerError, setBannerError] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,20 +72,45 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
 
   return (
     <div className="py-8 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-12 animate-in fade-in duration-300">
-      <div className="text-center max-w-2xl mx-auto space-y-2.5 sm:space-y-3">
-        <div className="text-xs font-semibold text-blue-400">Direct Communication</div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white">
-          Get in Touch
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-300">
-          Have questions about ready-made website source code or want to discuss a custom contract? We are here to help.
-        </p>
+      <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0C0E13] shadow-2xl">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          {!bannerError && (
+            <img
+              src="/assets/images/banner_custom_engineering_1797159225375.jpg"
+              alt=""
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setBannerError(true)}
+              className="w-full h-full object-cover object-center brightness-115 contrast-105 saturate-110 opacity-95"
+            />
+          )}
+          <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/78 via-[#07080A]/72 to-[#07080A]/94" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/94 via-[#07080A]/72 to-[#07080A]/22" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/20 via-transparent to-[#07080A]/80" />
+        </div>
+
+        <div className="relative z-10 p-7 sm:p-10 md:p-12 max-w-2xl space-y-3">
+          <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+            <span>Direct Studio Communication</span>
+            <span aria-hidden="true" className="text-white/30">·</span>
+            <span className="text-zinc-200">Global Support</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
+            Get in Touch
+          </h1>
+          <p className="text-xs sm:text-sm md:text-base text-zinc-200 leading-relaxed drop-shadow-[0_1px_12px_rgba(0,0,0,0.9)]">
+            Have questions about ready-made website source code or want to discuss a custom contract? We are here to help.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Left Column: Direct Contact Details & Info */}
         <div className="lg:col-span-5 space-y-4 sm:space-y-6">
-          <div className="p-4 sm:p-6 rounded-2xl border border-white/10 bg-[#0c0f1c] space-y-4">
+          <div className="p-4 sm:p-6 rounded-2xl border border-white/[0.08] bg-[#0C0E13] space-y-4">
             <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
               Verified Contact Channels
             </h3>
@@ -155,8 +181,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl border border-white/5 bg-[#090b14] text-xs text-slate-400 space-y-2">
-            <div className="font-semibold text-slate-200">Source Code Delivery Assurance</div>
+          <div className="p-4 sm:p-5 rounded-2xl border border-white/[0.06] bg-[#0A0B0F] text-xs text-zinc-400 space-y-2">
+            <div className="font-semibold text-zinc-200">Source Code Delivery Assurance</div>
             <p className="leading-relaxed">
               Every digital purchase inquiry is assigned a permanent reference tracking number. You can verify order statuses anytime through the portal.
             </p>
@@ -167,7 +193,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
         <div className="lg:col-span-7">
           <form
             onSubmit={handleSubmit}
-            className="p-4 sm:p-8 rounded-2xl sm:rounded-3xl border border-white/10 bg-[#0c0f1c] space-y-4 sm:space-y-5 shadow-2xl"
+            className="p-5 sm:p-8 rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#0C0E13] space-y-4 sm:space-y-5 shadow-2xl"
           >
             <h3 className="text-sm sm:text-base font-bold text-white">Send a Direct Message</h3>
 
@@ -185,8 +211,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
                   <span>Your message has been received! We will follow up via email shortly.</span>
                 </div>
                 {notifPerm === 'default' && (
-                  <div className="p-3.5 rounded-xl bg-blue-950/40 border border-blue-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                    <span className="text-slate-300">
+                  <div className="p-3.5 rounded-xl bg-[#121620] border border-white/[0.1] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                    <span className="text-zinc-300">
                       Enable mobile notifications to receive live replies and status updates.
                     </span>
                     <button
@@ -206,7 +232,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
                           setEnablingNotif(false);
                         }
                       }}
-                      className="min-h-[38px] px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                      className="min-h-[38px] px-3.5 py-1.5 bg-white hover:bg-zinc-200 text-[#07080A] rounded-lg font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       {enablingNotif ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -222,57 +248,57 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ settings }) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">Your Name *</label>
+                <label className="text-xs font-medium text-zinc-300">Your Name *</label>
                 <input
                   type="text"
                   required
                   placeholder="John Doe"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#12151D] border border-white/[0.09] rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-sky-400/60 transition-colors"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">Your Email *</label>
+                <label className="text-xs font-medium text-zinc-300">Your Email *</label>
                 <input
                   type="email"
                   required
                   placeholder="john@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#12151D] border border-white/[0.09] rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-sky-400/60 transition-colors"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-300">Subject / Website of Interest</label>
+              <label className="text-xs font-medium text-zinc-300">Subject / Website of Interest</label>
               <input
                 type="text"
                 placeholder="e.g. Inquiring about Aura Luxe e-commerce template"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#121628] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#12151D] border border-white/[0.09] rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-sky-400/60 transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-300">Your Message *</label>
+              <label className="text-xs font-medium text-zinc-300">Your Message *</label>
               <textarea
                 required
                 rows={4}
                 placeholder="Write your questions or project requirements here..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full p-3.5 bg-[#121628] border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 leading-relaxed transition-colors"
+                className="w-full p-3.5 bg-[#12151D] border border-white/[0.09] rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-sky-400/60 leading-relaxed transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full sm:w-auto min-h-[44px] px-7 py-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+              className="w-full sm:w-auto min-h-[44px] px-7 py-3 text-xs font-semibold text-[#07080A] bg-white hover:bg-zinc-200 disabled:opacity-50 rounded-xl shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{loading ? 'Sending...' : 'Send Message'}</span>

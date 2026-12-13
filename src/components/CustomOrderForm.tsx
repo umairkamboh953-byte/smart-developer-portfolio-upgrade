@@ -95,6 +95,7 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
     getNotificationPermissionState()
   );
   const [enablingNotif, setEnablingNotif] = useState(false);
+  const [bannerError, setBannerError] = useState(false);
 
   useEffect(() => {
     if (customerUser || customerProfile) {
@@ -305,14 +306,39 @@ export const CustomOrderForm: React.FC<CustomOrderFormProps> = ({
 
   return (
     <div className="max-w-4xl mx-auto py-8 sm:py-12 px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      <div className="text-center max-w-2xl mx-auto space-y-2.5 sm:space-y-3">
-        <div className="text-xs font-semibold text-blue-400">Custom Engineering Intake</div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white">
-          Request a Custom Website
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Tell us about your brand vision, feature requirements, and timeline. Our development team will review your specifications and formulate a clear proposal and quote.
-        </p>
+      <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0C0E13] shadow-2xl">
+        <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
+          {!bannerError && (
+            <img
+              src="/assets/images/banner_custom_engineering_1797159225375.jpg"
+              alt=""
+              width={1376}
+              height={768}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setBannerError(true)}
+              className="w-full h-full object-cover object-center brightness-115 contrast-105 saturate-110 opacity-95"
+            />
+          )}
+          <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/78 via-[#07080A]/72 to-[#07080A]/94" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/94 via-[#07080A]/72 to-[#07080A]/22" />
+          <div className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/20 via-transparent to-[#07080A]/80" />
+        </div>
+
+        <div className="relative z-10 p-7 sm:p-10 md:p-12 max-w-2xl space-y-3">
+          <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+            <span>Custom Engineering Intake</span>
+            <span aria-hidden="true" className="text-white/30">·</span>
+            <span className="text-zinc-200">Tailored Architecture</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
+            Request a Custom Website
+          </h1>
+          <p className="text-xs sm:text-sm md:text-base text-zinc-200 leading-relaxed drop-shadow-[0_1px_12px_rgba(0,0,0,0.9)]">
+            Tell us about your brand vision, feature requirements, and timeline. Our development team will review your specifications and formulate a clear proposal and quote.
+          </p>
+        </div>
       </div>
 
       <form

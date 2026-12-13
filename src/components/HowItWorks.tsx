@@ -36,35 +36,43 @@ export const HowItWorks: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 border-b border-white/[0.08] bg-[#090b14]/60">
+    <section className="py-20 sm:py-24 border-b border-white/[0.07] bg-[#07080A]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-16 space-y-3">
-          <div className="text-xs font-semibold text-blue-400">Streamlined Process</div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            How It Works
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300">
-            A transparent and secure acquisition process from initial inspection to final repository handover.
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-12 sm:mb-14 gap-5">
+          <div className="space-y-2 max-w-xl">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
+              Streamlined Process
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
+              How It Works
+            </h2>
+          </div>
+          <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed">
+            A transparent and secure acquisition workflow from initial inspection to final repository handover.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0C0E13] overflow-hidden grid grid-cols-1 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-white/[0.07]">
           {steps.map((s, idx) => {
             const Icon = s.icon;
             return (
               <div
                 key={idx}
-                className="relative p-5 rounded-2xl border border-white/[0.08] bg-[#0c0f1c] space-y-3 flex flex-col justify-between"
+                className="p-6 flex flex-col justify-between gap-5 hover:bg-white/[0.02] transition-colors"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-xs font-bold text-blue-400">{s.num}</span>
-                    <div className="w-8 h-8 rounded-lg bg-blue-600/10 flex items-center justify-center text-blue-400">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-semibold text-sky-400 tabular-nums">
+                      {s.num}
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-300">
                       <Icon className="w-4 h-4" />
                     </div>
                   </div>
-                  <h3 className="text-sm font-bold text-white mb-1.5">{s.title}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed">{s.desc}</p>
+                  <div>
+                    <h3 className="text-sm font-bold text-white mb-2">{s.title}</h3>
+                    <p className="text-xs text-zinc-400 leading-relaxed">{s.desc}</p>
+                  </div>
                 </div>
               </div>
             );

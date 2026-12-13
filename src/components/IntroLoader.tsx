@@ -13,18 +13,20 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
 
   const panelRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     if (!visible) {
-      onComplete?.();
+      onCompleteRef.current?.();
       return;
     }
 
     const panel = panelRef.current;
     const progressBar = progressRef.current;
-    if (!panel) {
+    if (!panel || typeof panel.animate !== 'function') {
       setVisible(false);
-      onComplete?.();
+      onCompleteRef.current?.();
       return;
     }
 
@@ -33,63 +35,75 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
     let wipeAnim: Animation | null = null;
     let started = false;
 
-    if (progressBar) {
-      progressBar.style.transform = 'scaleX(0)';
-      progressBar.style.transformOrigin = 'left center';
-      progressAnim = progressBar.animate(
-        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
-        {
-          duration: 760,
-          easing: 'cubic-bezier(.16, 1, .3, 1)',
-          fill: 'forwards',
-        }
-      );
+    const finishIntro = () => {
+      if (cancelled) return;
+      setVisible(false);
+      onCompleteRef.current?.();
+    };
+
+    try {
+      if (progressBar && typeof progressBar.animate === 'function') {
+        progressBar.style.transform = 'scaleX(0)';
+        progressBar.style.transformOrigin = 'left center';
+        progressAnim = progressBar.animate(
+          [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+          {
+            duration: 650,
+            easing: 'cubic-bezier(.16, 1, .3, 1)',
+            fill: 'forwards',
+          }
+        );
+      }
+    } catch {
+      // Ignore Web Animations API errors on restricted browsers
     }
 
     const runWipe = () => {
       if (cancelled || started) return;
       started = true;
 
-      wipeAnim = panel.animate(
-        [
-          { clipPath: 'inset(0 0 0 0)', opacity: 1 },
-          { clipPath: 'inset(0 0 100% 0)', opacity: 0.98 },
-        ],
-        {
-          delay: 720,
-          duration: 620,
-          easing: 'cubic-bezier(.77, 0, .175, 1)',
-          fill: 'forwards',
-        }
-      );
+      try {
+        wipeAnim = panel.animate(
+          [
+            { clipPath: 'inset(0 0 0 0)', opacity: 1 },
+            { clipPath: 'inset(0 0 100% 0)', opacity: 0.98 },
+          ],
+          {
+            delay: 480,
+            duration: 520,
+            easing: 'cubic-bezier(.77, 0, .175, 1)',
+            fill: 'forwards',
+          }
+        );
 
-      wipeAnim.onfinish = () => {
-        if (!cancelled) {
-          setVisible(false);
-          onComplete?.();
-        }
-      };
+        wipeAnim.onfinish = finishIntro;
+        wipeAnim.oncancel = finishIntro;
+      } catch {
+        finishIntro();
+      }
     };
 
     const fontsReady =
       typeof document !== 'undefined' && document.fonts?.ready
-        ? document.fonts.ready
+        ? document.fonts.ready.catch(() => {})
         : Promise.resolve();
 
     Promise.race([
       fontsReady,
-      new Promise<void>((resolve) => globalThis.setTimeout(resolve, 520)),
+      new Promise<void>((resolve) => globalThis.setTimeout(resolve, 420)),
     ]).then(runWipe);
 
-    const failsafeTimer = globalThis.setTimeout(runWipe, 1150);
+    const failsafeTimer = globalThis.setTimeout(runWipe, 900);
+    const hardDismissTimer = globalThis.setTimeout(finishIntro, 1800);
 
     return () => {
       cancelled = true;
       globalThis.clearTimeout(failsafeTimer);
+      globalThis.clearTimeout(hardDismissTimer);
       progressAnim?.cancel();
       wipeAnim?.cancel();
     };
-  }, [visible, onComplete]);
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -97,7 +111,7 @@ export const IntroLoader: React.FC<IntroLoaderProps> = ({ onComplete }) => {
     <div
       ref={panelRef}
       aria-hidden="true"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#05070e] select-none pointer-events-auto"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#07080A] select-none pointer-events-none"
       style={{ willChange: 'clip-path' }}
     >
       <div className="flex flex-col items-center gap-5 px-6">

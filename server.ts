@@ -49,6 +49,9 @@ app.use(
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (filePath.endsWith('notification-sw.js')) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       } else if (/\.(mp4|webm)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
       } else if (filePath.endsWith('.png')) {
@@ -870,6 +873,8 @@ app.post('/api/notify-activity', async (req: Request, res: Response) => {
     // Lock target email to allowlisted admin notification addresses (defaults to elvoravision@gmail.com)
     const targetEmail = resolveSafeAdminTargetEmail(req.body?.targetEmail);
 
+    const isNewWebsiteAdded = type === 'listing' && title.toLowerCase().includes('new website');
+
     const [pushResult, emailResult] = await Promise.all([
       pushNotificationService.sendPushToAdmins({
         title,
@@ -885,6 +890,17 @@ app.post('/api/notify-activity', async (req: Request, res: Response) => {
         type,
         referenceId,
       }),
+      ...(isNewWebsiteAdded
+        ? [
+            pushNotificationService.sendPushToCustomer({
+              broadcastToCustomers: true,
+              title: `Elvora Vision · ${title}`,
+              body: message,
+              url: '/',
+              tag: referenceId ? `elvora-new-site-${referenceId}` : `elvora-new-site-${Date.now()}`,
+            }),
+          ]
+        : []),
     ]);
 
     res.json({
