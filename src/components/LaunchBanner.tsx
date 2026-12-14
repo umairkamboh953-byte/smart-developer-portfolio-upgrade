@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 
 interface LaunchBannerProps {
@@ -7,65 +8,75 @@ interface LaunchBannerProps {
 }
 
 export const LaunchBanner: React.FC<LaunchBannerProps> = ({ onExplore, onContact }) => {
-  const [bannerError, setBannerError] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
 
   return (
-    <section className="py-16 sm:py-24 bg-[#07080A] relative overflow-hidden">
+    <section className="py-14 sm:py-20 lg:py-24 bg-[#111114] border-b border-white/[0.09]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#0C0E13] shadow-2xl">
-          {/* Bright Studio Collaboration Banner Backdrop */}
-          <div className="absolute inset-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-            {!bannerError && (
-              <img
-                src="/assets/images/banner_studio_team_1797159228006.jpg"
-                alt=""
-                width={1376}
-                height={768}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={() => setBannerError(true)}
-                className="w-full h-full object-cover object-center brightness-110 contrast-105 saturate-105 opacity-95"
-              />
-            )}
-            <div className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/78 via-[#07080A]/72 to-[#07080A]/94" />
-            <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/95 via-[#07080A]/75 to-[#07080A]/22" />
-            <div className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/20 via-transparent to-[#07080A]/82" />
-          </div>
-
-          <div className="relative z-10 p-7 sm:p-10 md:p-14 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="space-y-3.5 max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
-                <span>Direct Studio Delivery</span>
-                <span aria-hidden="true" className="text-white/30">·</span>
-                <span className="text-zinc-200">Full Commercial Code Ownership</span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-14 items-center">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-7 space-y-5 sm:space-y-6"
+          >
+            <div className="space-y-3 max-w-2xl">
+              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">
+                <span className="inline-block w-4 h-[2px] bg-[#2563EB]" aria-hidden="true" />
+                <span>08 — Direct Studio Delivery</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
-                Ready to Launch Your Next Website?
+              <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.03em] text-[#F4F2ED] leading-[1.08] [text-wrap:balance]">
+                Ready to Launch Your{' '}
+                <span className="font-editorial italic font-medium">Next Website?</span>
               </h2>
-              <p className="text-xs sm:text-sm md:text-base text-zinc-200 leading-relaxed drop-shadow-[0_1px_12px_rgba(0,0,0,0.9)]">
-                Choose a production-tested package for rapid deployment or collaborate directly with our engineering team to launch your brand online.
+              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
+                Select a production-tested template for immediate handover or collaborate directly with our engineering studio to bring a custom platform online.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={onExplore}
-                className="min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-xl shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition-all flex items-center justify-center gap-2 cursor-pointer group"
+                className="min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer group"
               >
                 <span>Browse Websites</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-[#2563EB] group-hover:translate-x-0.5 transition-transform" />
               </button>
               <button
                 type="button"
                 onClick={onContact}
-                className="min-h-[48px] px-7 py-3.5 text-sm font-semibold text-white bg-[#0C0E13]/80 backdrop-blur-md hover:bg-white/[0.12] border border-white/25 hover:border-white/45 rounded-xl shadow-lg transition-colors flex items-center justify-center cursor-pointer"
+                className="min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#F4F2ED] bg-transparent hover:bg-white/[0.06] border border-white/[0.2] hover:border-[#2563EB]/70 rounded-md transition-colors flex items-center justify-center cursor-pointer"
               >
                 <span>Contact Studio</span>
               </button>
             </div>
-          </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-5"
+          >
+            {!photoError && (
+              <div className="rounded-lg overflow-hidden border border-white/[0.12] bg-[#09090B] aspect-[16/10]">
+                <img
+                  src="/assets/images/banner_studio_team_1797159228006.jpg"
+                  alt="Elvora Vision architectural engineering office"
+                  width={1376}
+                  height={768}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPhotoError(true)}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+          </motion.div>
         </div>
       </div>
     </section>

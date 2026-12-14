@@ -1,82 +1,83 @@
 import React from 'react';
-import { Compass, Eye, Tag, Send, PackageCheck } from 'lucide-react';
+import { motion } from 'motion/react';
 
 export const HowItWorks: React.FC = () => {
   const steps = [
     {
       num: '01',
-      icon: Compass,
-      title: 'Explore Collection',
-      desc: 'Browse our categorized marketplace of production-ready websites and choose the layout matching your business goals.'
+      title: 'Explore Catalog',
+      desc: 'Browse categorized production websites and select the architecture aligned with your market.'
     },
     {
       num: '02',
-      icon: Eye,
-      title: 'Preview Website',
-      desc: 'Test the live interactive preview across desktop, tablet, and mobile to inspect responsive behavior and workflows.'
+      title: 'Inspect Live Demo',
+      desc: 'Test interactive layouts across desktop and mobile viewports before committing.'
     },
     {
       num: '03',
-      icon: Tag,
-      title: 'Review Price & Features',
-      desc: 'Check transparent pricing in your local currency, included pages, technology stack, and optional customization services.'
+      title: 'Review Specs & Price',
+      desc: 'Verify transparent pricing in your currency, included modules, and optional add-ons.'
     },
     {
       num: '04',
-      icon: Send,
-      title: 'Submit Purchase Request',
-      desc: 'Choose your preferred payment method (Bank Wire, Wise, Payoneer, Crypto USDT, or Card Invoice) and place your order.'
+      title: 'Place Order Request',
+      desc: 'Complete checkout via Bank Wire, Wise, Payoneer, USDT, or direct card invoice.'
     },
     {
       num: '05',
-      icon: PackageCheck,
-      title: 'Receive Deliverables',
-      desc: 'Once your order is verified by our team, your unminified source code ZIP, setup guides, and support access are delivered to your email.'
+      title: 'Receive Source Code',
+      desc: 'Download the unminified ZIP repository, documentation, and direct developer support.'
     }
   ];
 
   return (
-    <section className="py-20 sm:py-24 border-b border-white/[0.07] bg-[#07080A]">
+    <section className="py-14 sm:py-20 lg:py-24 border-b border-black/[0.1] bg-[#F4F2ED] text-[#09090B]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-12 sm:mb-14 gap-5">
-          <div className="space-y-2 max-w-xl">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
-              Streamlined Process
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-col lg:flex-row lg:items-end justify-between mb-10 sm:mb-14 gap-4 sm:gap-5"
+        >
+          <div className="space-y-2.5 max-w-xl">
+            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-600">
+              <span className="inline-block w-4 h-[2px] bg-[#2563EB]" aria-hidden="true" />
+              <span>06 — Acquisition Workflow</span>
             </div>
-            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
-              How It Works
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#09090B] [text-wrap:balance]">
+              How It <span className="font-editorial italic font-medium">Works</span>
             </h2>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed">
-            A transparent and secure acquisition workflow from initial inspection to final repository handover.
+          <p className="text-xs sm:text-sm text-zinc-600 max-w-md leading-relaxed">
+            A clear, verifiable five-stage acquisition path from initial demo inspection to clean repository delivery.
           </p>
-        </div>
+        </motion.div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0C0E13] overflow-hidden grid grid-cols-1 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-white/[0.07]">
-          {steps.map((s, idx) => {
-            const Icon = s.icon;
-            return (
-              <div
-                key={idx}
-                className="p-6 flex flex-col justify-between gap-5 hover:bg-white/[0.02] transition-colors"
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-sky-400 tabular-nums">
-                      {s.num}
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-300">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white mb-2">{s.title}</h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed">{s.desc}</p>
-                  </div>
-                </div>
+        {/* Open Architectural Sequence — zero enclosing card box */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 sm:gap-8 lg:gap-6">
+          {steps.map((s, idx) => (
+            <motion.div
+              key={s.num}
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.4, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+              className="pt-4 sm:pt-5 border-t-2 border-[#09090B] hover:border-[#2563EB] transition-colors flex flex-col justify-between gap-3 group"
+            >
+              <div className="space-y-2.5">
+                <span className="font-mono text-xs font-semibold text-zinc-500 group-hover:text-[#2563EB] transition-colors tabular-nums block">
+                  {s.num}
+                </span>
+                <h3 className="text-base font-bold text-[#09090B] tracking-tight">
+                  {s.title}
+                </h3>
+                <p className="text-xs sm:text-[13px] text-zinc-600 leading-relaxed">
+                  {s.desc}
+                </p>
               </div>
-            );
-          })}
+            </motion.div>
+          ))}
         </div>
       </div>
     </section>

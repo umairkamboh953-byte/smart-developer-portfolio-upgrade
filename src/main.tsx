@@ -38,6 +38,18 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         }
       }
 
+      if (!canUseProdPwaSw) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          regs
+            .filter((r) => {
+              const url = r.active?.scriptURL || r.installing?.scriptURL || r.waiting?.scriptURL || '';
+              return url && !url.endsWith('/notification-sw.js');
+            })
+            .map((r) => r.unregister())
+        );
+      }
+
       const existing = await navigator.serviceWorker.getRegistration();
       if (!existing) {
         await navigator.serviceWorker.register('/notification-sw.js', { scope: '/' });

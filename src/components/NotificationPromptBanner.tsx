@@ -100,7 +100,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
       if (latestState !== 'granted' && localStorage.getItem(ACCEPTED_STORAGE_KEY) !== 'true') {
         setAutoVisible(true);
       }
-    }, 600);
+    }, 3500);
 
     return () => window.clearTimeout(timer);
   }, [uid, email, isReady]);
@@ -180,31 +180,31 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
         role="dialog"
         aria-label="Website and device notifications"
       >
-        <div className="bg-[#0b1120]/98 backdrop-blur-xl border border-white/15 rounded-2xl shadow-2xl shadow-black/70 text-slate-100 overflow-hidden">
+        <div className="bg-[#111114]/98 backdrop-blur-xl border border-white/[0.15] rounded-lg shadow-2xl shadow-black/75 text-[#F4F2ED] overflow-hidden">
           {/* Header */}
-          <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 bg-white/[0.02]">
+          <div className="px-4 py-3.5 border-b border-white/[0.09] flex items-center justify-between gap-3 bg-white/[0.02]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 border ${
                   isActive
                     ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                    : 'bg-blue-500/15 border-blue-400/35 text-blue-300'
+                    : 'bg-[#2563EB]/15 border-[#2563EB]/40 text-[#60A5FA]'
                 }`}
               >
                 {isActive ? <CheckCircle2 className="w-4 h-4" /> : <BellRing className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs sm:text-sm font-bold text-white truncate">
+                  <h3 className="text-xs sm:text-sm font-bold text-[#F4F2ED] truncate">
                     Notifications
                   </h3>
                   {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded bg-[#2563EB] text-white text-[10px] font-bold tabular-nums">
                       {unreadCount} new
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-zinc-400 truncate">
                   {isActive
                     ? 'Mobile & desktop notification bar active'
                     : permissionState === 'denied'
@@ -217,7 +217,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
             <button
               type="button"
               onClick={handleClose}
-              className="min-w-[36px] min-h-[36px] p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              className="min-w-[36px] min-h-[36px] p-1.5 text-zinc-400 hover:text-white rounded-md hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
               aria-label="Close notifications"
             >
               <X className="w-4 h-4" />
@@ -235,7 +235,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
                   type="button"
                   onClick={handleDisable}
                   disabled={disabling}
-                  className="min-h-[34px] px-3 py-1.5 text-[11px] font-medium text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[34px] px-3 py-1.5 text-[11px] font-medium text-rose-300 hover:text-white bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/40 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {disabling ? <Loader2 className="w-3 h-3 animate-spin" /> : <BellOff className="w-3 h-3" />}
                   <span>Disable</span>
@@ -243,14 +243,14 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
               </>
             ) : (
               <>
-                <span className="text-[11px] text-slate-300">
+                <span className="text-[11px] text-zinc-300">
                   Receive orders &amp; updates in notification bar
                 </span>
                 <button
                   type="button"
                   onClick={handleAllow}
                   disabled={enabling || permissionState === 'unsupported'}
-                  className="min-h-[34px] px-3.5 py-1.5 text-[11px] font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[34px] px-3.5 py-1.5 text-[11px] font-semibold text-white bg-[#2563EB] hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {enabling ? <Loader2 className="w-3 h-3 animate-spin" /> : <BellRing className="w-3 h-3" />}
                   <span>Enable Bar Alerts</span>
@@ -327,21 +327,21 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
   // First-time Opt-In Bar (Auto Prompt only when notification permission is not yet granted)
   return (
     <div
-      className="fixed top-[86px] inset-x-3 sm:top-auto sm:left-auto sm:bottom-5 sm:right-5 sm:w-[385px] z-40 animate-in fade-in slide-in-from-top-3 sm:slide-in-from-bottom-4 duration-300"
+      className="fixed top-[76px] inset-x-3 sm:top-auto sm:left-auto sm:bottom-6 sm:right-6 sm:w-[380px] z-40 animate-in fade-in slide-in-from-top-2 sm:slide-in-from-bottom-3 duration-250"
       role="dialog"
       aria-label="Enable notifications"
     >
-      <div className="bg-gradient-to-br from-[#0a1326]/98 via-[#0d172e]/98 to-[#091020]/98 backdrop-blur-xl border border-sky-400/35 rounded-2xl p-4 shadow-2xl shadow-black/70 text-slate-100 space-y-3">
+      <div className="bg-[#111114]/98 backdrop-blur-md border border-white/[0.15] rounded-lg p-4 shadow-2xl shadow-black/75 text-[#F4F2ED] space-y-3">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border bg-sky-500/20 border-sky-400/40 text-sky-300">
-            {enabledSuccess ? <CheckCircle2 className="w-5 h-5" /> : <BellRing className="w-5 h-5" />}
+          <div className="w-9 h-9 rounded-md flex items-center justify-center shrink-0 border bg-[#2563EB]/15 border-[#2563EB]/45 text-[#60A5FA]">
+            {enabledSuccess ? <CheckCircle2 className="w-4 h-4" /> : <BellRing className="w-4 h-4" />}
           </div>
 
-          <div className="flex-1 min-w-0 pr-5">
-            <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+          <div className="flex-1 min-w-0 pr-2">
+            <h3 className="text-xs sm:text-sm font-bold text-[#F4F2ED] leading-snug">
               {enabledSuccess ? 'Live Notifications Enabled' : 'Enable Live Notifications'}
             </h3>
-            <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-zinc-300 mt-0.5 leading-relaxed">
               {enabledSuccess
                 ? 'Real alerts for orders, inquiries, and website releases are now active on this device.'
                 : 'Receive real notifications in your mobile or desktop notification bar for orders, inquiries, and new websites.'}
@@ -351,7 +351,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
           <button
             type="button"
             onClick={handleClose}
-            className="min-w-[36px] min-h-[36px] -mt-1 -mr-1 p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+            className="min-w-[34px] min-h-[34px] -mt-1 -mr-1 p-1.5 text-zinc-400 hover:text-white rounded-md hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center shrink-0"
             aria-label="Close notification prompt"
           >
             <X className="w-4 h-4" />
@@ -364,7 +364,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
               type="button"
               onClick={handleAllow}
               disabled={enabling}
-              className="flex-1 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-60 rounded-xl shadow-lg shadow-blue-600/25 border border-sky-300/25 transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="flex-1 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-[#2563EB] hover:bg-blue-500 disabled:opacity-60 rounded-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {enabling ? (
                 <>
@@ -382,7 +382,7 @@ export const NotificationPromptBanner: React.FC<NotificationPromptBannerProps> =
               type="button"
               onClick={handleClose}
               disabled={enabling}
-              className="min-h-[44px] px-4 py-2 text-xs font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/15 rounded-xl transition-colors cursor-pointer shrink-0"
+              className="min-h-[42px] px-4 py-2 text-xs font-medium text-zinc-200 hover:text-white bg-[#09090B] hover:bg-white/[0.06] border border-white/[0.15] rounded-md transition-colors cursor-pointer shrink-0"
             >
               Close
             </button>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { CurrencyCode, CustomerProfile } from '../types';
 import { CURRENCIES } from '../utils/currency';
@@ -39,6 +39,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
   const accountDisplayName =
     customerProfile?.displayName ||
     customerUser?.displayName ||
@@ -64,22 +75,23 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/[0.07] bg-[#07080A]/90 backdrop-blur-xl transition-all">
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-5 lg:px-4 xl:px-6 2xl:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2 xl:gap-4">
-        {/* Zone 1: Brand emblem + single-line wordmark */}
+    <header className="sticky top-0 z-40 w-full border-b border-white/[0.09] bg-[#09090B]/95 backdrop-blur-md">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
+        {/* Zone 1: Brand mark & single-line wordmark */}
         <button
+          type="button"
           onClick={() => handleLinkClick('home')}
-          className="flex items-center gap-2.5 text-left font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer min-h-[44px] py-1"
+          className="flex items-center gap-2.5 text-left font-bold tracking-tight text-[#F4F2ED] whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity cursor-pointer min-h-[44px] py-1"
           aria-label="Elvora Vision Home"
         >
           <BrandLogo size="md" />
-          <span className="font-bold tracking-tight text-white text-base sm:text-lg">
+          <span className="font-bold tracking-[-0.02em] text-[#F4F2ED] text-[15px] sm:text-[17px]">
             Elvora Vision
           </span>
         </button>
 
-        {/* Zone 2: Desktop concise single-line nav links */}
-        <nav className="hidden lg:flex items-center gap-1 xl:gap-2 text-[13px] font-medium shrink-0">
+        {/* Zone 2: Clean typographic navigation with crisp Cobalt active underline */}
+        <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-[13px] font-medium shrink-0" aria-label="Primary Navigation">
           {[
             { id: 'home', label: 'Home' },
             { id: 'marketplace', label: 'Explore Websites', compact: 'Websites' },
@@ -92,11 +104,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             return (
               <button
                 key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => handleLinkClick(item.id)}
-                className={`relative whitespace-nowrap shrink-0 px-3 py-2 rounded-lg transition-colors cursor-pointer ${
+                className={`group relative whitespace-nowrap shrink-0 py-2.5 transition-colors cursor-pointer ${
                   active
-                    ? 'text-white bg-white/[0.06]'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.03]'
+                    ? 'text-[#F4F2ED]'
+                    : 'text-zinc-400 hover:text-[#F4F2ED]'
                 }`}
               >
                 {item.compact ? (
@@ -107,39 +121,44 @@ export const Navbar: React.FC<NavbarProps> = ({
                 ) : (
                   <span>{item.label}</span>
                 )}
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 bottom-0 h-[2px] transition-transform duration-200 origin-left ${
+                    active
+                      ? 'bg-[#2563EB] scale-x-100'
+                      : 'bg-white/40 scale-x-0 group-hover:scale-x-100'
+                  }`}
+                />
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Desktop Action Buttons & Currency */}
+        {/* Zone 3: Desktop utility controls & single crisp CTA */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
-          {/* Currency Switcher */}
-          <div className="relative flex items-center bg-[#0E1016] border border-white/[0.09] hover:border-white/[0.16] rounded-lg px-2.5 h-9 text-xs text-zinc-300 transition-colors">
+          <div className="relative flex items-center bg-[#111114] border border-white/[0.1] hover:border-white/[0.2] rounded-md px-2.5 h-9 text-xs text-zinc-300 transition-colors">
             <Globe className="w-3.5 h-3.5 mr-1.5 text-zinc-400 shrink-0" />
             <select
               value={currency}
               onChange={(e) => onCurrencyChange(e.target.value as CurrencyCode)}
-              className="bg-transparent border-none text-zinc-200 text-xs font-medium focus:outline-none cursor-pointer pr-0.5"
+              className="bg-transparent border-none text-[#F4F2ED] text-xs font-medium focus:outline-none cursor-pointer pr-0.5"
               aria-label="Select Currency"
             >
               {(Object.keys(CURRENCIES) as CurrencyCode[]).map((c) => (
-                <option key={c} value={c} className="bg-[#0E1016] text-zinc-200">
+                <option key={c} value={c} className="bg-[#111114] text-[#F4F2ED]">
                   {c} ({CURRENCIES[c].symbol})
                 </option>
               ))}
             </select>
           </div>
 
-          {/* In-App PWA Install Button */}
           <PWAInstallButton variant="navbar" />
 
-          {/* Notification Bell Button (Desktop) */}
           {onOpenNotificationPrompt && (
             <button
               type="button"
               onClick={onOpenNotificationPrompt}
-              className="relative w-9 h-9 text-zinc-200 hover:text-white bg-[#0E1016] hover:bg-[#151821] border border-white/[0.09] hover:border-white/[0.18] rounded-lg transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+              className="relative w-9 h-9 text-zinc-300 hover:text-[#F4F2ED] bg-[#111114] hover:bg-[#17171B] border border-white/[0.1] hover:border-white/[0.2] rounded-md transition-colors flex items-center justify-center shrink-0 cursor-pointer"
               aria-label="Open notifications"
               title={
                 notificationPermission === 'granted'
@@ -153,22 +172,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'text-emerald-400'
                     : notificationPermission === 'denied'
                     ? 'text-amber-400'
-                    : 'text-sky-400'
+                    : 'text-zinc-200'
                 }`}
               />
               {unreadNotificationCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500 text-[#07080A] text-[10px] font-bold flex items-center justify-center ring-2 ring-[#07080A] tabular-nums">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#2563EB] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#09090B] tabular-nums">
                   {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
                 </span>
               )}
             </button>
           )}
 
-          {/* Customer Account / Continue with Google */}
           {onOpenAccount && (
             <button
+              type="button"
               onClick={onOpenAccount}
-              className="inline-flex items-center gap-1.5 px-3 h-9 text-xs font-medium text-zinc-200 hover:text-white bg-[#0E1016] hover:bg-[#151821] border border-white/[0.09] hover:border-white/[0.18] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 h-9 text-xs font-medium text-zinc-200 hover:text-[#F4F2ED] bg-[#111114] hover:bg-[#17171B] border border-white/[0.1] hover:border-white/[0.2] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in or create customer account'}
             >
               {customerUser ? (
@@ -183,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <span className="w-4 h-4 rounded-full bg-sky-500/20 text-sky-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                  <span className="w-4 h-4 rounded-full bg-white/10 text-[#F4F2ED] text-[10px] font-bold flex items-center justify-center shrink-0">
                     {accountFirstName.charAt(0).toUpperCase()}
                   </span>
                 )
@@ -194,18 +213,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Primary Action Button */}
           <button
+            type="button"
             onClick={() => handleLinkClick('marketplace')}
-            className="inline-flex items-center gap-1.5 px-3.5 xl:px-4 h-9 text-xs font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-lg shadow-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 h-9 text-xs font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Browse Websites</span>
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
 
-        {/* Mobile & Tablet View: Notification Bell + Customer Account Icon + Hamburger Menu Button */}
-        <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Mobile & Tablet Compact Controls */}
+        <div className="flex lg:hidden items-center gap-2 shrink-0">
           {onOpenNotificationPrompt && (
             <button
               type="button"
@@ -213,25 +232,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setMobileMenuOpen(false);
                 onOpenNotificationPrompt();
               }}
-              className="relative min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-zinc-200 hover:text-white rounded-xl bg-[#0E1016] hover:bg-[#151821] border border-white/[0.1] transition-colors cursor-pointer flex items-center justify-center"
+              className="relative w-10 h-10 sm:w-11 sm:h-11 text-zinc-200 hover:text-white rounded-md bg-[#111114] border border-white/[0.1] hover:border-white/[0.2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
               aria-label="Open notifications"
-              title={
-                notificationPermission === 'granted'
-                  ? 'Notifications & Device Bar Active'
-                  : 'Notifications & Alerts'
-              }
             >
               <BellRing
-                className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                className={`w-[18px] h-[18px] ${
                   notificationPermission === 'granted'
                     ? 'text-emerald-400'
                     : notificationPermission === 'denied'
                     ? 'text-amber-400'
-                    : 'text-sky-400'
+                    : 'text-zinc-200'
                 }`}
               />
               {unreadNotificationCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500 text-[#07080A] text-[10px] font-bold flex items-center justify-center ring-2 ring-[#07080A] tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#2563EB] text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-[#09090B] tabular-nums">
                   {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
                 </span>
               )}
@@ -240,162 +254,117 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {onOpenAccount && (
             <button
+              type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
                 onOpenAccount();
               }}
-              className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-zinc-200 hover:text-white rounded-xl bg-[#0E1016] hover:bg-[#151821] border border-white/[0.1] transition-colors cursor-pointer flex items-center justify-center relative"
+              className="w-10 h-10 sm:w-11 sm:h-11 text-zinc-200 hover:text-white rounded-md bg-[#111114] border border-white/[0.1] hover:border-white/[0.2] transition-colors cursor-pointer flex items-center justify-center relative shrink-0"
               aria-label={customerUser ? `Customer Account (${accountDisplayName})` : 'Sign in to Customer Account'}
-              title={customerUser ? `Signed in as ${customerUser.email}` : 'Sign in with Google'}
             >
               {customerUser ? (
                 accountPhoto ? (
                   <img
                     src={accountPhoto}
                     alt={accountFirstName}
-                    width={24}
-                    height={24}
+                    width={22}
+                    height={22}
                     decoding="async"
-                    className="w-6 h-6 rounded-full object-cover ring-1 ring-white/30"
+                    className="w-[22px] h-[22px] rounded-full object-cover"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center">
+                  <span className="w-[22px] h-[22px] rounded-full bg-[#2563EB]/25 text-[#F4F2ED] text-[11px] font-bold flex items-center justify-center">
                     {accountFirstName.charAt(0).toUpperCase()}
                   </span>
                 )
               ) : (
-                <UserCircle2 className="w-5 h-5 text-zinc-300" />
+                <UserCircle2 className="w-[18px] h-[18px] text-zinc-200" />
               )}
               {customerUser && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#07080A]" />
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#09090B]" />
               )}
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] p-2 text-zinc-300 hover:text-white rounded-xl bg-[#0E1016] hover:bg-[#151821] border border-white/[0.1] transition-colors cursor-pointer flex items-center justify-center"
+            className="w-10 h-10 sm:w-11 sm:h-11 text-zinc-200 hover:text-white rounded-md bg-[#111114] border border-white/[0.1] hover:border-white/[0.2] transition-colors cursor-pointer flex items-center justify-center shrink-0"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? (
-              <X className="w-5 h-5 text-white" />
+              <X className="w-[18px] h-[18px] text-[#F4F2ED]" />
             ) : (
-              <Menu className="w-5 h-5 text-white" />
+              <Menu className="w-[18px] h-[18px] text-[#F4F2ED]" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer with ALL buttons inside & auto-close on selection */}
+      {/* Handcrafted Architectural Mobile Menu Sheet */}
       {mobileMenuOpen && (
         <div
-          className="lg:hidden border-b border-white/[0.08] bg-[#090B0F]/98 backdrop-blur-2xl px-4 pt-4 pb-6 space-y-4 animate-in slide-in-from-top-3 duration-200 shadow-2xl max-h-[calc(100vh-4rem)] overflow-y-auto overscroll-contain"
+          className="lg:hidden border-b border-white/[0.1] bg-[#09090B] px-4 pt-4 pb-6 space-y-5 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain animate-in fade-in slide-in-from-top-2 duration-200"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
         >
-          {/* Prominent Primary CTA inside mobile drawer */}
           <button
+            type="button"
             onClick={() => handleLinkClick('marketplace')}
-            className="w-full min-h-[44px] py-3 px-4 text-xs font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-[46px] py-3 px-4 text-xs font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>Browse All Websites</span>
             <ArrowUpRight className="w-4 h-4" />
           </button>
 
-          {/* Navigation Links List with accessible min 44px touch target */}
-          <nav className="space-y-1 pt-1 border-t border-white/5" aria-label="Mobile menu links">
-            <button
-              onClick={() => handleLinkClick('home')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'home'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>Home</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('marketplace')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'marketplace'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>Explore Websites</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('categories')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'categories'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>Categories</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('custom')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'custom'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>Request Custom Development</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('about')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'about'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>About Developer</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
-
-            <button
-              onClick={() => handleLinkClick('contact')}
-              className={`w-full text-left min-h-[44px] py-2.5 px-3.5 rounded-xl text-xs font-medium transition-colors flex items-center justify-between cursor-pointer ${
-                currentView === 'contact'
-                  ? 'bg-white/[0.08] text-white font-semibold border border-white/[0.14]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <span>Contact Us</span>
-              <span className="text-zinc-600 text-xs">/</span>
-            </button>
+          <nav className="divide-y divide-white/[0.07] border-y border-white/[0.07]" aria-label="Mobile menu links">
+            {[
+              { id: 'home', label: 'Home', num: '01' },
+              { id: 'marketplace', label: 'Explore Websites', num: '02' },
+              { id: 'categories', label: 'Industry Categories', num: '03' },
+              { id: 'custom', label: 'Request Custom Development', num: '04' },
+              { id: 'about', label: 'About Studio', num: '05' },
+              { id: 'contact', label: 'Contact Us', num: '06' },
+            ].map((item) => {
+              const active = currentView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => handleLinkClick(item.id)}
+                  className={`w-full text-left min-h-[46px] py-3 px-1 text-sm transition-colors flex items-center justify-between cursor-pointer ${
+                    active ? 'text-[#F4F2ED] font-semibold' : 'text-zinc-400 hover:text-[#F4F2ED]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{item.num}</span>
+                    <span>{item.label}</span>
+                  </div>
+                  <ArrowUpRight className={`w-3.5 h-3.5 ${active ? 'text-[#2563EB]' : 'text-zinc-600'}`} />
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Action Tools Section Inside Drawer */}
-          <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
-            {/* In-App PWA Install Button for Android/iOS */}
+          {/* Compact Utility Stack */}
+          <div className="space-y-2.5">
             <PWAInstallButton
               variant="drawer"
               onActionComplete={() => setMobileMenuOpen(false)}
             />
 
-            {/* Customer Account Button in Mobile Drawer */}
             {onOpenAccount && (
               <button
+                type="button"
                 onClick={() => {
                   onOpenAccount();
                   setMobileMenuOpen(false);
                 }}
-                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#0E1016] hover:bg-[#151821] border border-white/[0.09] text-zinc-200 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#111114] border border-white/[0.09] text-zinc-200 rounded-md text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {customerUser && accountPhoto ? (
@@ -409,10 +378,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <UserCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
+                    <UserCircle2 className="w-4 h-4 text-zinc-400 shrink-0" />
                   )}
                   <div className="text-left truncate">
-                    <div className="font-semibold text-white truncate">
+                    <div className="font-semibold text-[#F4F2ED] truncate">
                       {customerUser ? accountDisplayName : 'Customer Account'}
                     </div>
                     {customerUser?.email && (
@@ -420,35 +389,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </div>
                 </div>
-                <span className="text-[11px] text-sky-400 font-semibold shrink-0 ml-2">
-                  {customerUser ? 'My Orders →' : 'Continue with Google →'}
+                <span className="text-[11px] text-zinc-300 font-semibold shrink-0 ml-2">
+                  {customerUser ? 'Orders →' : 'Sign In →'}
                 </span>
               </button>
             )}
 
-            {/* Order Status Checker Button */}
             <button
+              type="button"
               onClick={() => {
                 onOpenOrderStatus();
                 setMobileMenuOpen(false);
               }}
-              className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#0E1016] hover:bg-[#151821] border border-white/[0.09] text-zinc-200 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+              className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#111114] border border-white/[0.09] text-zinc-200 rounded-md text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-sky-400" />
+                <FileCheck className="w-4 h-4 text-zinc-400" />
                 <span>Track Order / Access Code</span>
               </div>
-              <span className="text-[11px] text-sky-400 font-semibold">Track →</span>
+              <span className="text-[11px] text-zinc-300 font-semibold">Track →</span>
             </button>
 
-            {/* Mobile Notifications Opt-In Button */}
             {onEnableNotifications && notificationPermission !== 'unsupported' && (
               <button
+                type="button"
                 onClick={() => {
                   onEnableNotifications();
                   setMobileMenuOpen(false);
                 }}
-                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#0E1016] hover:bg-[#151821] border border-white/[0.09] text-zinc-200 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-3.5 bg-[#111114] border border-white/[0.09] text-zinc-200 rounded-md text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2">
                   <BellRing
@@ -457,7 +426,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         ? 'text-emerald-400'
                         : notificationPermission === 'denied'
                         ? 'text-rose-400'
-                        : 'text-sky-400'
+                        : 'text-zinc-400'
                     }`}
                   />
                   <span>Live Push Notifications</span>
@@ -468,11 +437,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                       ? 'text-emerald-400'
                       : notificationPermission === 'denied'
                       ? 'text-rose-400'
-                      : 'text-sky-400'
+                      : 'text-zinc-300'
                   }`}
                 >
                   {notificationPermission === 'granted'
-                    ? 'Enabled ✓'
+                    ? 'Active'
                     : notificationPermission === 'denied'
                     ? 'Blocked'
                     : 'Enable →'}
@@ -480,33 +449,32 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
-            {/* Currency Switcher in Mobile Drawer */}
-            <div className="p-3 bg-[#0E1016] border border-white/[0.09] rounded-xl flex items-center justify-between min-h-[44px]">
+            <div className="px-3.5 py-2.5 bg-[#111114] border border-white/[0.09] rounded-md flex items-center justify-between min-h-[44px]">
               <div className="flex items-center gap-2 text-xs text-zinc-300">
-                <Globe className="w-4 h-4 text-sky-400" />
+                <Globe className="w-4 h-4 text-zinc-400" />
                 <span>Display Currency</span>
               </div>
 
               <select
                 value={currency}
                 onChange={(e) => onCurrencyChange(e.target.value as CurrencyCode)}
-                className="bg-[#151821] text-white border border-white/[0.1] rounded-lg px-2.5 py-1 text-xs font-medium focus:outline-none cursor-pointer"
+                className="bg-[#17171B] text-[#F4F2ED] border border-white/[0.12] rounded-md px-2.5 py-1 text-xs font-medium focus:outline-none cursor-pointer"
                 aria-label="Select Currency"
               >
                 {(Object.keys(CURRENCIES) as CurrencyCode[]).map((c) => (
-                  <option key={c} value={c} className="bg-[#0E1016] text-zinc-200">
+                  <option key={c} value={c} className="bg-[#111114] text-[#F4F2ED]">
                     {c} ({CURRENCIES[c].symbol})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Admin Login Link in Mobile Navigation */}
             <button
+              type="button"
               onClick={handleAdminClick}
-              className="w-full min-h-[44px] py-2 px-3 text-zinc-400 hover:text-zinc-200 rounded-xl text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-transparent hover:border-white/[0.06]"
+              className="w-full min-h-[44px] py-2 px-3 text-zinc-500 hover:text-zinc-200 rounded-md text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5 text-zinc-500" />
+              <Lock className="w-3.5 h-3.5" />
               <span>Administrator Portal Login</span>
             </button>
           </div>

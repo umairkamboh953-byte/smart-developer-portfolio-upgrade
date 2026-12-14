@@ -15,6 +15,7 @@ import { FAQSection } from './components/FAQSection';
 import { LaunchBanner } from './components/LaunchBanner';
 import { Footer } from './components/Footer';
 import { WebsiteCard } from './components/WebsiteCard';
+import { PromoAnnouncementBanner } from './components/PromoAnnouncementBanner';
 import { ArrowRight, Loader2, BellRing, X } from 'lucide-react';
 import { getCachedPublicDataSync, INITIAL_PUBLIC_SETTINGS, STORAGE_KEYS } from './utils/initialData';
 import { safeFetchJson } from './utils/api';
@@ -82,9 +83,13 @@ export default function App() {
 
   // Defer mounting non-critical floating overlays until after first paint
   const [overlaysMounted, setOverlaysMounted] = useState(false);
-  const [heroIntroPending, setHeroIntroPending] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return !window.location.pathname.startsWith('/admin');
+  const [heroIntroPending, setHeroIntroPending] = useState<boolean>(false);
+  const [promoBannerDismissed, setPromoBannerDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('elvora_promo_banner_dismissed') === 'true';
+    } catch {
+      return false;
+    }
   });
 
   // Modals
@@ -697,22 +702,57 @@ export default function App() {
     setActivePurchaseListing(l);
   }, []);
 
+  const handleIntroComplete = useCallback(() => {
+    setHeroIntroPending(false);
+  }, []);
+
+  const handleDismissPromoBanner = useCallback(() => {
+    setPromoBannerDismissed(true);
+    try {
+      sessionStorage.setItem('elvora_promo_banner_dismissed', 'true');
+    } catch {
+      // ignore sessionStorage restrictions
+    }
+  }, []);
+
+  const handleClaimOffer = useCallback(() => {
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
+      setCurrentPath('/');
+    }
+    setCurrentView('custom');
+    setSelectedListing(null);
+    window.setTimeout(() => {
+      const formTarget = document.getElementById('custom-inquiry-form');
+      if (formTarget) {
+        formTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }, 80);
+  }, []);
+
+  // Safely handle /admin and /admin/login redirects in effect instead of during render
+  useEffect(() => {
+    if (!authReady) return;
+    if (currentPath === '/admin/login' && adminToken && firebaseUser) {
+      navigateToPath('/admin');
+    } else if (currentPath === '/admin' && (!adminToken || !firebaseUser)) {
+      navigateToPath('/admin/login');
+    }
+  }, [authReady, currentPath, adminToken, firebaseUser, navigateToPath]);
+
   // -------------------------------------------------------------
   // ROUTE 1: /admin/login (Dedicated Admin Login Page)
   // -------------------------------------------------------------
   if (currentPath === '/admin/login') {
-    if (!authReady) {
+    if (!authReady || (adminToken && firebaseUser)) {
       return (
         <div className="min-h-screen bg-[#07080e] flex items-center justify-center text-slate-400 text-xs">
           <Loader2 className="w-5 h-5 animate-spin mr-2 text-blue-500" />
           <span>Checking Cloud Authentication...</span>
         </div>
       );
-    }
-
-    if (adminToken && firebaseUser) {
-      navigateToPath('/admin');
-      return null;
     }
 
     return (
@@ -733,18 +773,13 @@ export default function App() {
   // ROUTE 2: /admin (Dedicated Admin Dashboard Page)
   // -------------------------------------------------------------
   if (currentPath === '/admin') {
-    if (!authReady) {
+    if (!authReady || !adminToken || !firebaseUser) {
       return (
         <div className="min-h-screen bg-[#07080e] flex items-center justify-center text-slate-400 text-xs">
           <Loader2 className="w-5 h-5 animate-spin mr-2 text-blue-500" />
           <span>Connecting to Cloud Admin Portal...</span>
         </div>
       );
-    }
-
-    if (!adminToken || !firebaseUser) {
-      navigateToPath('/admin/login');
-      return null;
     }
 
     return (
@@ -782,17 +817,19 @@ export default function App() {
       activePolicy
   );
 
-  const handleIntroComplete = useCallback(() => {
-    setHeroIntroPending(false);
-  }, []);
-
   // -------------------------------------------------------------
   // ROUTE 3: PUBLIC WEBSITE (Preserves 100% of existing site)
   // -------------------------------------------------------------
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-[#07080A] text-zinc-100 flex flex-col selection:bg-sky-500/30 selection:text-sky-100">
+    <div className="min-h-screen bg-[#09090B] text-[#F4F2ED] flex flex-col selection:bg-[#2563EB]/30 selection:text-white">
       <IntroLoader onComplete={handleIntroComplete} />
+      {/* Promotional Announcement Banner above Navigation */}
+      <PromoAnnouncementBanner
+        visible={!promoBannerDismissed}
+        onClaimOffer={handleClaimOffer}
+        onDismiss={handleDismissPromoBanner}
+      />
       {/* Top Bar Contract Navigation */}
       <Navbar
         currentView={currentView}
@@ -825,56 +862,83 @@ export default function App() {
             {/* Trust & Genuine Statistics (Only visible if enabled in settings) */}
             <StatsSection settings={settings} listings={listings} />
 
-            {/* Featured Ready-Made Websites */}
-            <section className="py-20 sm:py-24 border-b border-white/[0.07] relative">
+            {/* Featured Ready-Made Websites — Asymmetric Magazine Layout */}
+            <section className="py-14 sm:py-20 lg:py-24 border-b border-white/[0.09] bg-[#09090B]">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <motion.div
-                  initial={{ opacity: 0, y: 18 }}
+                  initial={{ opacity: 0, y: 14 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.25 }}
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-5"
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-12 gap-4 sm:gap-5"
                 >
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-400">
-                      Featured Releases
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">
+                      <span className="inline-block w-4 h-[2px] bg-[#2563EB]" aria-hidden="true" />
+                      <span>01 — Featured Releases</span>
                     </div>
-                    <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
-                      Turnkey Website Packages
+                    <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#F4F2ED] [text-wrap:balance]">
+                      Turnkey Website{' '}
+                      <span className="font-editorial italic font-medium">Packages</span>
                     </h2>
                   </div>
                   <button
+                    type="button"
                     onClick={() => navigateTo('marketplace')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:text-white bg-[#0C0E13] hover:bg-[#141720] border border-white/[0.09] hover:border-white/[0.2] rounded-xl transition-colors self-start cursor-pointer group"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#F4F2ED] bg-[#111114] hover:bg-[#17171B] border border-white/[0.12] hover:border-[#2563EB]/60 rounded-md transition-colors self-start cursor-pointer group"
                   >
                     <span>View all {listings.length} websites</span>
-                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    <ArrowRight className="w-3.5 h-3.5 text-[#60A5FA] group-hover:translate-x-0.5 transition-transform" />
                   </button>
                 </motion.div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {displayListings.map((listing, idx) => (
+                {displayListings.length > 0 && (
+                  <div className="space-y-6">
+                    {/* Lead Spotlight Full-Width Split Row */}
                     <motion.div
-                      key={listing.id}
-                      initial={{ opacity: 0, y: 22 }}
+                      initial={{ opacity: 0, y: 18 }}
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true, amount: 0.15 }}
-                      transition={{
-                        duration: 0.52,
-                        delay: idx * 0.08,
-                        ease: [0.16, 1, 0.3, 1],
-                      }}
+                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
                     >
                       <WebsiteCard
-                        listing={listing}
+                        listing={displayListings[0]}
                         currency={currency}
                         onLiveDemo={handleLiveDemo}
                         onViewDetails={handleOpenDetail}
                         onBuy={handleBuy}
+                        featuredLead
                       />
                     </motion.div>
-                  ))}
-                </div>
+
+                    {/* Secondary 2-Column Companion Grid */}
+                    {displayListings.length > 1 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {displayListings.slice(1).map((listing, idx) => (
+                          <motion.div
+                            key={listing.id}
+                            initial={{ opacity: 0, y: 18 }}
+                            whileInView={{ opacity: 1, y: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{
+                              duration: 0.5,
+                              delay: (idx + 1) * 0.06,
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
+                          >
+                            <WebsiteCard
+                              listing={listing}
+                              currency={currency}
+                              onLiveDemo={handleLiveDemo}
+                              onViewDetails={handleOpenDetail}
+                              onBuy={handleBuy}
+                            />
+                          </motion.div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
 
@@ -933,7 +997,7 @@ export default function App() {
 
         {/* VIEW 3: CATEGORIES DEDICATED VIEW */}
         {currentView === 'categories' && (
-          <div className="py-12">
+          <div>
             <CategoriesSection
               onSelectCategory={handleCategorySelect}
               listings={listings}
@@ -943,14 +1007,16 @@ export default function App() {
 
         {/* VIEW 4: CUSTOM WEBSITE ORDER FORM */}
         {currentView === 'custom' && (
-          <Suspense fallback={<RouteFallback label="Loading Custom Order Form..." />}>
-            <CustomOrderForm
-              onExploreMarketplace={() => navigateTo('marketplace')}
-              customerUser={firebaseUser}
-              customerProfile={customerProfile}
-              onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
-            />
-          </Suspense>
+          <div id="custom-inquiry-form" className="scroll-mt-20">
+            <Suspense fallback={<RouteFallback label="Loading Custom Order Form..." />}>
+              <CustomOrderForm
+                onExploreMarketplace={() => navigateTo('marketplace')}
+                customerUser={firebaseUser}
+                customerProfile={customerProfile}
+                onCustomerSignedIn={(profile) => setCustomerProfile(profile)}
+              />
+            </Suspense>
+          </div>
         )}
 
         {/* VIEW 5: ABOUT THE DEVELOPER */}
@@ -1124,28 +1190,28 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-2xl bg-[#0d1428]/96 backdrop-blur-xl border border-sky-400/45 shadow-2xl shadow-black/75 text-slate-100 animate-in fade-in slide-in-from-top-3 duration-300"
+          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-lg bg-[#111114] border border-white/[0.16] shadow-2xl text-[#F4F2ED] animate-in fade-in slide-in-from-top-3 duration-200"
         >
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+            <div className="w-8 h-8 rounded-md bg-[#17171B] border border-white/[0.12] flex items-center justify-center text-[#F4F2ED] shrink-0">
               <BellRing className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                   Elvora Vision · {liveWebsiteToast.type}
                 </span>
                 <button
                   type="button"
                   onClick={() => setLiveWebsiteToast(null)}
-                  className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1 text-zinc-400 hover:text-white rounded-md hover:bg-white/10 cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className="text-xs font-bold text-white leading-snug">{liveWebsiteToast.title}</p>
-              <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">{liveWebsiteToast.message}</p>
+              <p className="text-xs font-bold text-[#F4F2ED] leading-snug">{liveWebsiteToast.title}</p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed line-clamp-2">{liveWebsiteToast.message}</p>
             </div>
           </div>
         </div>
@@ -1156,28 +1222,28 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-2xl bg-[#0d1428]/95 backdrop-blur-xl border border-blue-500/45 shadow-2xl shadow-blue-950/70 text-slate-100 animate-in fade-in slide-in-from-top-3 duration-300"
+          className="fixed top-[84px] right-4 z-50 w-[min(390px,calc(100vw-2rem))] p-4 rounded-lg bg-[#111114] border border-[#2563EB]/60 shadow-2xl text-[#F4F2ED] animate-in fade-in slide-in-from-top-3 duration-200"
         >
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0">
+            <div className="w-8 h-8 rounded-md bg-[#2563EB]/15 border border-[#2563EB]/40 flex items-center justify-center text-[#60A5FA] shrink-0">
               <BellRing className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#60A5FA]">
                   Admin Alert · {ownerLiveAlert.targetEmail}
                 </span>
                 <button
                   type="button"
                   onClick={() => setOwnerLiveAlert(null)}
-                  className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1 text-zinc-400 hover:text-white rounded-md hover:bg-white/10 cursor-pointer"
                   aria-label="Dismiss alert"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className="text-xs font-bold text-white leading-snug">{ownerLiveAlert.title}</p>
-              <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">{ownerLiveAlert.message}</p>
+              <p className="text-xs font-bold text-[#F4F2ED] leading-snug">{ownerLiveAlert.title}</p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed line-clamp-2">{ownerLiveAlert.message}</p>
               <div className="pt-1">
                 <button
                   type="button"
@@ -1185,7 +1251,7 @@ export default function App() {
                     setOwnerLiveAlert(null);
                     navigateToPath('/admin');
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                  className="px-3 py-1.5 rounded-md bg-[#2563EB] hover:bg-blue-500 text-white text-[11px] font-semibold cursor-pointer transition-colors"
                 >
                   Open Admin Panel →
                 </button>

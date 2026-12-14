@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, Shield, FileText, RotateCcw } from 'lucide-react';
 
 interface PolicyModalProps {
@@ -7,14 +7,30 @@ interface PolicyModalProps {
 }
 
 export const PolicyModal: React.FC<PolicyModalProps> = ({ type, onClose }) => {
+  useEffect(() => {
+    if (!type) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [type, onClose]);
+
   if (!type) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl bg-[#0c0f1e] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl text-slate-200 max-h-[85vh] overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Policy details"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+    >
+      <div className="relative w-full max-w-2xl bg-[#111114] border border-white/[0.12] rounded-lg p-6 sm:p-8 shadow-2xl text-zinc-200 max-h-[85vh] overflow-y-auto">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/5 transition-colors"
+          aria-label="Close policy dialog"
+          className="absolute top-4 right-4 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-400 hover:text-white rounded-md hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -91,10 +107,11 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ type, onClose }) => {
           </div>
         )}
 
-        <div className="pt-6 border-t border-white/10 text-right">
+        <div className="pt-6 border-t border-white/[0.09] text-right">
           <button
+            type="button"
             onClick={onClose}
-            className="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold transition-colors"
+            className="min-h-[40px] px-6 py-2 bg-[#2563EB] hover:bg-blue-500 text-white rounded-md text-xs font-semibold transition-colors cursor-pointer"
           >
             Close
           </button>

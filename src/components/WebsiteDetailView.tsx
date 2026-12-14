@@ -1,20 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WebsiteListing, CurrencyCode } from '../types';
 import { formatPrice } from '../utils/currency';
 import {
   Eye,
   ShoppingBag,
   ArrowLeft,
-  CheckCircle2,
+  Check,
   Layers,
   Smartphone,
   ShieldCheck,
   Code2,
   FileCode,
   Sparkles,
-  HelpCircle,
-  ExternalLink,
-  Plus
+  ExternalLink
 } from 'lucide-react';
 import { ImageWithFallback } from './ImageWithFallback';
 
@@ -41,30 +39,43 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
 }) => {
   const [activeImage, setActiveImage] = useState<string>(listing.thumbnail);
 
+  useEffect(() => {
+    setActiveImage(listing.thumbnail);
+  }, [listing.id, listing.thumbnail]);
+
   const relatedListings = allListings
     .filter((l) => l.id !== listing.id && (l.category === listing.category || l.featured))
     .slice(0, 3);
 
   return (
-    <div className="py-6 sm:py-10 md:py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-12 animate-in fade-in duration-300">
-      {/* Back button */}
+    <div className="py-8 sm:py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12 animate-in fade-in duration-300">
       <div>
         <button
+          type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer min-h-[40px] py-1"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-[#F4F2ED] transition-colors cursor-pointer min-h-[40px] py-1"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Marketplace</span>
+          <span>Back to Catalog</span>
         </button>
       </div>
 
-      {/* Main Grid: Left Media & Specs / Right Purchase Card (Stacked cleanly on mobile) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
-        {/* Left Column: Media & Deep Details */}
-        <div className="lg:col-span-8 space-y-6 sm:space-y-10">
-          {/* Main Visual Preview */}
-          <div className="rounded-2xl overflow-hidden border border-white/10 bg-[#0c0f1c] shadow-2xl relative">
-            <div className="aspect-[16/10] overflow-hidden bg-slate-900 relative">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+        {/* Left Column: Media & Architectural Specs */}
+        <div className="lg:col-span-8 space-y-8 sm:space-y-10">
+          <div className="rounded-lg overflow-hidden border border-white/[0.1] bg-[#111114]">
+            <div className="h-8 px-3.5 bg-[#0B0B0E] border-b border-white/[0.08] flex items-center justify-between gap-2 select-none">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-block w-2 h-2 border border-white/30 rounded-[2px] shrink-0" aria-hidden="true" />
+                <span className="font-mono text-[11px] text-zinc-400 truncate">
+                  elvoravision.studio/{listing.slug || listing.id}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#60A5FA] shrink-0">
+                Production Package
+              </span>
+            </div>
+            <div className="aspect-[16/10] overflow-hidden bg-[#17171B]">
               <ImageWithFallback
                 src={activeImage || listing.thumbnail}
                 alt={listing.title}
@@ -75,55 +86,57 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
               />
             </div>
 
-            {/* Quick Action Bar under main preview */}
-            <div className="p-3 sm:p-4 bg-[#111424] border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <span className="font-semibold text-white">{listing.category}</span>
-                <span aria-hidden="true">·</span>
+            <div className="p-4 bg-[#111114] border-t border-white/[0.08] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
+                <span className="font-semibold text-[#F4F2ED]">{listing.category}</span>
+                <span aria-hidden="true">/</span>
                 <span>{listing.techStack[0]}</span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => onLiveDemo(listing)}
-                  className="min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-[#1a1f38] hover:bg-[#252c4e] border border-white/10 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+                  className="min-h-[42px] px-4 py-2 text-xs font-semibold text-[#F4F2ED] bg-[#17171B] hover:bg-white/[0.08] border border-white/[0.14] rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Eye className="w-4 h-4" />
-                  <span>Launch Interactive Live Demo</span>
+                  <span>Launch Interactive Demo</span>
                 </button>
                 {listing.liveDemoUrl && (listing.liveDemoUrl.startsWith('http://') || listing.liveDemoUrl.startsWith('https://')) && (
                   <a
                     href={listing.liveDemoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="min-h-[44px] px-3.5 py-2.5 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/50 hover:bg-emerald-900/70 border border-emerald-700/50 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[42px] px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/50 hover:bg-emerald-900/70 border border-emerald-700/50 rounded-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Live Site ↗</span>
+                    <span>Open Live Site</span>
                   </a>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Screenshots Gallery if available */}
           {listing.screenshots && listing.screenshots.length > 1 && (
             <div className="space-y-2.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Page Previews & Mockups
+              <h4 className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                Page Previews &amp; Mockups
               </h4>
-              <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none -mx-1 px-1">
+              <div className="flex items-center gap-3 overflow-x-auto pb-2 scrollbar-none">
                 {listing.screenshots.map((img, idx) => (
                   <button
+                    type="button"
                     key={idx}
                     onClick={() => setActiveImage(img)}
-                    className={`w-24 h-16 sm:w-28 sm:h-20 rounded-lg overflow-hidden border shrink-0 transition-all cursor-pointer ${
-                      activeImage === img ? 'border-blue-500 scale-105 shadow-md shadow-blue-500/20' : 'border-white/10 opacity-70 hover:opacity-100'
+                    aria-label={`Show preview image ${idx + 1} of ${listing.screenshots.length}`}
+                    aria-pressed={activeImage === img}
+                    className={`w-24 h-16 sm:w-28 sm:h-20 rounded-md overflow-hidden border shrink-0 transition-all cursor-pointer ${
+                      activeImage === img ? 'border-[#2563EB] ring-1 ring-[#2563EB] opacity-100' : 'border-white/[0.1] opacity-65 hover:opacity-100'
                     }`}
                   >
                     <ImageWithFallback
                       src={img}
-                      alt={`Preview ${idx + 1}`}
+                      alt={`${listing.title} preview ${idx + 1}`}
                       category={listing.category}
                       title={listing.title}
                       loading="lazy"
@@ -135,71 +148,69 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
             </div>
           )}
 
-          {/* Detailed Overview */}
-          <div className="space-y-3 sm:space-y-4">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Project Overview</h2>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+          <div className="space-y-3">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F4F2ED]">Project Overview</h2>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed whitespace-pre-line">
               {listing.fullDescription || listing.shortDescription}
             </p>
           </div>
 
-          {/* Included Pages & Views */}
-          <div className="space-y-3 sm:space-y-4 p-4 sm:p-6 rounded-2xl border border-white/10 bg-[#0d101e]">
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
-              <Layers className="w-4 h-4 text-blue-400" />
-              <span>Included Modules & Screens</span>
+          <div className="space-y-4 p-5 sm:p-6 rounded-lg border border-white/[0.1] bg-[#111114]">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F4F2ED]">
+              <Layers className="w-4 h-4 text-[#2563EB]" />
+              <span>Included Modules &amp; Screens</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {listing.includedPages.map((page, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-xs text-slate-300">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div key={idx} className="flex items-center gap-2 text-xs text-zinc-300">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>{page}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Tech Stack & Responsive Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            <div className="p-4 sm:p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <Code2 className="w-4 h-4 text-blue-400" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="p-5 sm:p-6 rounded-lg border border-white/[0.1] bg-[#111114] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F4F2ED]">
+                <Code2 className="w-4 h-4 text-[#2563EB]" />
                 <span>Technology Stack</span>
               </div>
-              <ul className="space-y-2 text-xs text-slate-300">
+              <ul className="space-y-2 text-xs text-zinc-300 font-mono">
                 {listing.techStack.map((tech, idx) => (
-                  <li key={idx} className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+                  <li key={idx} className="flex items-center gap-2.5">
+                    <span className="text-[10px] text-[#60A5FA] tabular-nums">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
                     <span>{tech}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="p-4 sm:p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <Smartphone className="w-4 h-4 text-blue-400" />
+            <div className="p-5 sm:p-6 rounded-lg border border-white/[0.1] bg-[#111114] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F4F2ED]">
+                <Smartphone className="w-4 h-4 text-[#2563EB]" />
                 <span>Responsive Viewport Specs</span>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-zinc-300 leading-relaxed">
                 {listing.responsiveSpecs}
               </p>
-              <div className="pt-2 text-[11px] text-slate-400">
-                100% fluid CSS grid and flexbox logic without hardcoded device widths.
+              <div className="pt-2 text-[11px] text-zinc-500">
+                Fluid CSS grid and flexbox layout without fixed viewport breaks.
               </div>
             </div>
           </div>
 
-          {/* What the Buyer Receives */}
-          <div className="p-4 sm:p-6 rounded-2xl border border-white/10 bg-[#0d101e] space-y-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
-              <FileCode className="w-4 h-4 text-blue-400" />
+          <div className="p-5 sm:p-6 rounded-lg border border-white/[0.1] bg-[#111114] space-y-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F4F2ED]">
+              <FileCode className="w-4 h-4 text-[#2563EB]" />
               <span>What You Receive (Deliverables Package)</span>
             </div>
-            <ul className="space-y-2.5 sm:space-y-3">
+            <ul className="space-y-2.5">
               {listing.whatYouReceive.map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-300">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <li key={idx} className="flex items-start gap-2.5 text-xs text-zinc-300">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -207,39 +218,40 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Sticky Purchase Box & Customization */}
+        {/* Right Column: Sticky Purchase Panel */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="lg:sticky lg:top-24 rounded-2xl border border-white/15 bg-[#0f1324] p-5 sm:p-6 shadow-2xl space-y-5 sm:space-y-6">
+          <div className="lg:sticky lg:top-24 rounded-lg border border-white/[0.14] bg-[#111114] p-6 space-y-6">
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-blue-400">{listing.category}</div>
-              <h1 className="text-lg sm:text-xl font-extrabold text-white">{listing.title}</h1>
+              <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">{listing.category}</div>
+              <h1 className="text-xl font-bold text-[#F4F2ED]">{listing.title}</h1>
             </div>
 
-            <div className="pt-3 sm:pt-4 border-t border-white/10">
-              <div className="text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+            <div className="pt-4 border-t border-white/[0.08]">
+              <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider mb-1">
                 Full Source Code License
               </div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white font-mono tabular-nums">
+              <div className="text-3xl font-bold text-[#F4F2ED] font-mono tabular-nums">
                 {formatPrice(listing.priceUSD, currency, listing.pricePKR)}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Single commercial project usage with unlimited end-users.
+              <p className="text-[11px] text-zinc-400 mt-1">
+                Single commercial project license with unlimited end-users.
               </p>
             </div>
 
-            {/* CTAs with 44px min touch height */}
-            <div className="space-y-3 pt-1">
+            <div className="space-y-2.5 pt-1">
               <button
+                type="button"
                 onClick={() => onBuy(listing)}
-                className="w-full min-h-[44px] py-3.5 px-4 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+                className="w-full min-h-[46px] py-3 px-4 text-xs sm:text-sm font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <ShoppingBag className="w-4 h-4" />
+                <ShoppingBag className="w-4 h-4 text-[#2563EB]" />
                 <span>Buy Website ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => onLiveDemo(listing)}
-                className="w-full min-h-[44px] py-3 px-4 text-xs font-medium text-slate-200 bg-[#161a2e] hover:bg-[#202642] hover:text-white border border-white/10 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
+                className="w-full min-h-[44px] py-3 px-4 text-xs font-medium text-[#F4F2ED] bg-[#09090B] hover:bg-white/[0.06] border border-white/[0.15] rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Eye className="w-4 h-4" />
                 <span>Interactive Live Demo</span>
@@ -250,31 +262,29 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
                   href={listing.liveDemoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-full min-h-[40px] py-2 px-3 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-700/40 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[40px] py-2 px-3 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-700/40 rounded-md transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Live Website directly (New Tab) ↗</span>
+                  <span>Open Live Website (New Tab)</span>
                 </a>
               )}
             </div>
 
-            {/* Security Notice */}
-            <div className="pt-3 sm:pt-4 border-t border-white/10 space-y-2 text-xs text-slate-400">
-              <div className="flex items-center gap-2 text-slate-300">
+            <div className="pt-4 border-t border-white/[0.08] space-y-2 text-xs text-zinc-400">
+              <div className="flex items-center gap-2 text-zinc-200">
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Verified Handover & Unminified Code</span>
+                <span>Verified Handover &amp; Unminified Code</span>
               </div>
               <p className="text-[11px] leading-relaxed">
-                Code files are delivered in an encrypted download bundle following official payment verification.
+                Source repository archive delivered upon payment verification.
               </p>
             </div>
 
-            {/* Customization Add-ons */}
             {listing.customizationServices && listing.customizationServices.length > 0 && (
-              <div className="pt-3 sm:pt-4 border-t border-white/10 space-y-3">
-                <div className="flex items-center justify-between text-xs font-semibold text-white">
+              <div className="pt-4 border-t border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#F4F2ED]">
                   <span>Available Customization</span>
-                  <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
                 </div>
                 <div className="space-y-2">
                   {listing.customizationServices.map((service, idx) => (
@@ -282,11 +292,11 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
                       type="button"
                       key={idx}
                       onClick={() => onBuy(listing, [service.title])}
-                      className="w-full text-left p-2.5 rounded-lg bg-[#141829] hover:bg-[#1a2038] border border-white/5 hover:border-blue-500/40 flex items-center justify-between text-xs gap-2 transition-colors cursor-pointer"
+                      className="w-full text-left p-2.5 rounded-md bg-[#09090B] hover:bg-[#17171B] border border-white/[0.08] hover:border-white/[0.22] flex items-center justify-between text-xs gap-2 transition-colors cursor-pointer"
                       title="Select this customization add-on"
                     >
-                      <span className="text-slate-300 text-[11px] sm:text-xs">{service.title}</span>
-                      <span className="font-mono text-blue-400 font-semibold shrink-0">
+                      <span className="text-zinc-300 text-[11px] sm:text-xs">{service.title}</span>
+                      <span className="font-mono text-[#F4F2ED] font-semibold shrink-0">
                         +{formatPrice(service.priceUSD, currency)}
                       </span>
                     </button>
@@ -295,14 +305,14 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
               </div>
             )}
 
-            {/* Need Custom Changes Callout */}
-            <div className="pt-3 sm:pt-4 border-t border-white/10">
+            <div className="pt-4 border-t border-white/[0.08]">
               <button
+                type="button"
                 onClick={onRequestCustom}
-                className="w-full min-h-[40px] py-2 text-xs text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full min-h-[40px] py-2 text-xs text-zinc-400 hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <span>Need tailored custom development?</span>
-                <span className="text-blue-400 font-medium">Inquire →</span>
+                <span className="text-[#F4F2ED] font-medium underline underline-offset-2">Inquire →</span>
               </button>
             </div>
           </div>
@@ -311,41 +321,43 @@ export const WebsiteDetailView: React.FC<WebsiteDetailViewProps> = ({
 
       {/* Related Websites */}
       {relatedListings.length > 0 && (
-        <div className="pt-8 sm:pt-12 border-t border-white/10 space-y-4 sm:space-y-6">
+        <div className="pt-10 border-t border-white/[0.09] space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg sm:text-xl font-bold text-white">Related Website Templates</h3>
+            <h3 className="text-lg sm:text-xl font-bold text-[#F4F2ED]">Related Website Packages</h3>
             <button
+              type="button"
               onClick={onBack}
-              className="text-xs text-blue-400 hover:text-blue-300 font-semibold cursor-pointer py-1"
+              className="text-xs text-zinc-300 hover:text-white font-semibold cursor-pointer py-1 underline underline-offset-2"
             >
               Browse All ({allListings.length})
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
             {relatedListings.map((rel) => (
-              <div
+              <button
+                type="button"
                 key={rel.id}
                 onClick={() => onSelectListing(rel)}
-                className="group rounded-xl overflow-hidden border border-white/10 bg-[#0d101d] hover:border-white/20 transition-all cursor-pointer active:scale-[0.99]"
+                className="group text-left rounded-lg overflow-hidden border border-white/[0.1] bg-[#111114] hover:border-white/[0.25] transition-colors cursor-pointer"
               >
-                <div className="aspect-[16/10] overflow-hidden bg-slate-900">
+                <div className="aspect-[16/10] overflow-hidden bg-[#17171B] border-b border-white/[0.08]">
                   <img
                     src={rel.thumbnail}
                     alt={rel.title}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                   />
                 </div>
                 <div className="p-4 space-y-1">
-                  <span className="text-[11px] text-blue-400 font-medium">{rel.category}</span>
-                  <h4 className="text-sm font-semibold text-white truncate">{rel.title}</h4>
-                  <div className="text-xs font-bold text-slate-200 font-mono pt-1">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 block">{rel.category}</span>
+                  <h4 className="text-sm font-semibold text-[#F4F2ED] truncate">{rel.title}</h4>
+                  <div className="text-xs font-bold text-zinc-200 font-mono pt-1 tabular-nums">
                     {formatPrice(rel.priceUSD, currency, rel.pricePKR)}
                   </div>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

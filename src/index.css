@@ -2,13 +2,20 @@
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-display: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-display: 'Archivo', 'DM Sans', sans-serif;
+    --font-editorial: 'Fraunces', Georgia, serif;
     --font-mono: 'JetBrains Mono', monospace;
-    --surface-canvas: #07080A;
-    --surface-card: #0C0E13;
-    --surface-elevated: #12151D;
-    --border-hairline: rgba(255, 255, 255, 0.08);
+    --surface-canvas: #09090B;
+    --surface-card: #111114;
+    --surface-elevated: #17171B;
+    --surface-stone: #F4F2ED;
+    --surface-stone-muted: #EAE7E0;
+    --ink-light: #F4F2ED;
+    --ink-dark: #09090B;
+    --accent-cobalt: #2563EB;
+    --border-hairline: rgba(255, 255, 255, 0.09);
+    --border-stone: rgba(9, 9, 11, 0.12);
   }
 
   html {
@@ -20,7 +27,7 @@
   body {
     font-family: var(--font-sans);
     background-color: var(--surface-canvas);
-    color: #F4F4F6;
+    color: var(--ink-light);
     min-height: 100vh;
     min-height: 100dvh;
     position: relative;
@@ -40,7 +47,11 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.028em;
+  }
+
+  .font-editorial {
+    font-family: var(--font-editorial);
   }
 
   /* Prevent automatic mobile iOS Safari zoom when focusing inputs by ensuring 16px min font size */
@@ -56,7 +67,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #38bdf8;
+    outline: 2px solid #2563EB;
     outline-offset: 2px;
   }
 }
@@ -78,32 +89,27 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #07080A;
+  background: #09090B;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #222633;
-  border-radius: 4px;
+  background: #27272D;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #33394D;
+  background: #3B3B45;
 }
 
-/* Architectural Studio Glass & Hairline Surfaces */
-.glass-panel {
-  background: rgba(12, 14, 19, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+/* Architectural Solid Surfaces & Subtle Structural Grids */
+.studio-surface {
+  background-color: #111114;
+  border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
-.glass-panel-elevated {
-  background: rgba(18, 21, 29, 0.92);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.8);
+.studio-surface-elevated {
+  background-color: #17171B;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .studio-grid-bg {
@@ -113,12 +119,11 @@
   background-size: 64px 64px;
 }
 
-.glow-blue {
-  box-shadow: 0 0 40px -8px rgba(56, 189, 248, 0.22);
-}
-
-.glow-violet {
-  box-shadow: 0 0 40px -8px rgba(139, 92, 246, 0.2);
+.stone-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(9, 9, 11, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(9, 9, 11, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 /* Skip offscreen layout & paint work for below-the-fold sections */
@@ -127,38 +132,32 @@
   contain-intrinsic-size: auto 520px;
 }
 
-/* Bulletproof Floating WhatsApp Button - Viewport Fixed Anchor (Bottom-Left) */
-.smart-whatsapp-floating-container {
+/* Floating Studio Chatbot - Responsive Bottom-Left Anchor */
+.elvora-chatbot-floating {
   position: fixed !important;
   left: 20px !important;
-  bottom: 20px !important;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
   left: calc(20px + env(safe-area-inset-left, 0px)) !important;
+  right: auto !important;
+  bottom: 85px !important;
+  bottom: calc(85px + env(safe-area-inset-bottom, 0px)) !important;
   z-index: 9990 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  pointer-events: auto !important;
-  -webkit-transform: translate3d(0, 0, 0) !important;
-  transform: translate3d(0, 0, 0) !important;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  will-change: transform;
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
 }
 
-@media (min-width: 640px) {
-  .smart-whatsapp-floating-container {
+@media (min-width: 768px) {
+  .elvora-chatbot-floating {
     left: 24px !important;
+    left: calc(24px + env(safe-area-inset-left, 0px)) !important;
+    right: auto !important;
     bottom: 24px !important;
     bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
-    left: calc(24px + env(safe-area-inset-left, 0px)) !important;
   }
 }
 
 /* ------------------------------------------------------------- */
 /* Botpress Webchat Cute Robot Custom Launcher & Avatar Styling  */
 /* ------------------------------------------------------------- */
-/* Hide default Botpress generic launcher bubble so only our cute robot launcher displays */
 .bpFabWrapper,
 .bpFab,
 [data-name="fab"],
@@ -175,7 +174,6 @@
   top: -9999px !important;
 }
 
-/* Ensure Botpress Webchat window opens cleanly when triggered on Bottom-Left */
 .bpWebchat {
   z-index: 9999 !important;
 }
@@ -184,14 +182,14 @@
   .bpWebchat {
     left: 24px !important;
     right: auto !important;
+    bottom: 92px !important;
     transform-origin: bottom left !important;
   }
 }
 
-/* Cute Robot Avatar in Messages and Chat Header */
 .bpMessageAvatarImage,
 .bpHitlChipAvatarImage {
   border-radius: 9999px !important;
   object-fit: cover !important;
-  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+  border: 1px solid rgba(37, 99, 235, 0.45) !important;
 }

@@ -53,6 +53,14 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
     setTimeout(() => setAddedItem(false), 2000);
   };
 
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const viewportWidthClass = {
     desktop: 'w-full max-w-6xl h-[78vh]',
     tablet: 'w-[768px] max-w-full h-[78vh]',
@@ -60,26 +68,30 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
   }[viewport];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-xl animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Interactive preview for ${listing.title}`}
+      className="fixed inset-0 z-50 flex flex-col bg-[#09090B]/95 backdrop-blur-md animate-in fade-in duration-200"
+    >
       {/* Top Bar Control */}
-      <div className="flex items-center justify-between px-6 py-3 border-b border-white/10 bg-[#0c0e17] text-slate-200 shrink-0">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-white tracking-tight text-sm md:text-base truncate max-w-xs md:max-w-md">
-              {listing.title}
-            </span>
-            <span className="text-xs text-slate-400 hidden sm:inline">· Live Interactive Preview</span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-white/[0.1] bg-[#111114] text-[#F4F2ED] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 max-w-[48%] sm:max-w-xs md:max-w-md">
+          <span className="font-semibold text-[#F4F2ED] tracking-tight text-xs sm:text-sm md:text-base truncate">
+            {listing.title}
+          </span>
+          <span className="text-xs text-zinc-400 hidden lg:inline shrink-0">· Interactive Preview</span>
         </div>
 
         {/* Device Switcher */}
-        <div className="flex items-center gap-1 bg-[#161a29] p-1 rounded-lg border border-white/10">
+        <div className="hidden sm:flex items-center gap-1 bg-[#09090B] p-1 rounded-md border border-white/[0.1]">
           <button
+            type="button"
             onClick={() => setViewport('desktop')}
-            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
+            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               viewport === 'desktop'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-zinc-400 hover:text-white'
             }`}
             title="Desktop 1440px"
           >
@@ -87,11 +99,12 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
             <span className="hidden md:inline">Desktop</span>
           </button>
           <button
+            type="button"
             onClick={() => setViewport('tablet')}
-            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
+            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               viewport === 'tablet'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-zinc-400 hover:text-white'
             }`}
             title="Tablet 768px"
           >
@@ -99,11 +112,12 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
             <span className="hidden md:inline">Tablet</span>
           </button>
           <button
+            type="button"
             onClick={() => setViewport('mobile')}
-            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
+            className={`p-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               viewport === 'mobile'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#2563EB] text-white'
+                : 'text-zinc-400 hover:text-white'
             }`}
             title="Mobile 375px"
           >
@@ -113,29 +127,33 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {isExternalUrl && (
             <a
               href={listing.liveDemoUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-700/50 rounded-lg transition-colors cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:text-white bg-emerald-950/60 hover:bg-emerald-900/80 border border-emerald-700/50 rounded-md transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Open in New Tab</span>
+              <span>Open Tab</span>
             </a>
           )}
           <button
+            type="button"
             onClick={() => onBuy(listing)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 rounded-lg shadow-sm transition-all"
+            className="min-h-[36px] flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors cursor-pointer"
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Buy Website ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
+            <ShoppingBag className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span className="hidden sm:inline">Buy Website ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
+            <span className="sm:hidden">Buy ({formatPrice(listing.priceUSD, currency, listing.pricePKR)})</span>
           </button>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="min-w-[36px] min-h-[36px] p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
             title="Close Preview (ESC)"
+            aria-label="Close Preview"
           >
             <X className="w-5 h-5" />
           </button>
@@ -143,35 +161,31 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
       </div>
 
       {/* Frame Container */}
-      <div className="flex-1 flex items-center justify-center p-3 md:p-6 overflow-hidden bg-[#06070b]">
+      <div className="flex-1 flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden bg-[#060608]">
         <div
-          className={`${viewportWidthClass} transition-all duration-300 rounded-xl overflow-hidden border border-white/10 bg-[#0d0f18] shadow-2xl flex flex-col relative`}
+          className={`${viewportWidthClass} transition-all duration-300 rounded-lg overflow-hidden border border-white/[0.12] bg-[#0D0D10] shadow-2xl flex flex-col relative`}
         >
-          {/* Simulated Browser Bar */}
-          <div className="px-4 py-2.5 bg-[#121624] border-b border-white/5 flex items-center justify-between text-xs text-slate-400 select-none">
-            <div className="flex items-center gap-2 max-w-[65%]">
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-rose-500/80"></div>
-                <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80"></div>
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></div>
-              </div>
-              <span className="text-slate-300 font-mono text-[11px] truncate">
+          {/* Architectural Viewport Chrome Bar */}
+          <div className="px-3.5 py-2 bg-[#111114] border-b border-white/[0.08] flex items-center justify-between gap-2 text-xs text-zinc-400 select-none">
+            <div className="flex items-center gap-2 max-w-[65%] min-w-0">
+              <span className="inline-block w-2 h-2 border border-white/35 rounded-[2px] shrink-0" aria-hidden="true" />
+              <span className="text-zinc-300 font-mono text-[11px] truncate">
                 {isExternalUrl ? listing.liveDemoUrl : `https://demo.elvoravision.io/${listing.slug}`}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-slate-400 text-[11px]">
+            <div className="flex items-center gap-2 text-zinc-400 text-[11px] shrink-0">
               {isExternalUrl && (
                 <button
                   type="button"
                   onClick={() => setViewMode(viewMode === 'live' ? 'mockup' : 'live')}
-                  className="px-2 py-0.5 rounded text-[10px] bg-white/10 hover:bg-white/15 text-slate-200 transition-colors cursor-pointer"
+                  className="px-2 py-0.5 rounded text-[10px] bg-white/10 hover:bg-white/15 text-zinc-200 transition-colors cursor-pointer"
                 >
-                  {viewMode === 'live' ? 'Show Offline Mockup' : 'Show Live Site Iframe'}
+                  {viewMode === 'live' ? 'Show Interactive Mockup' : 'Show Live Iframe'}
                 </button>
               )}
-              <span className="font-mono text-emerald-400 hidden sm:inline">SSL 256-bit</span>
+              <span className="font-mono text-[#60A5FA] hidden sm:inline">Preview Active</span>
               <span className="hidden sm:inline">·</span>
-              <span className="font-medium text-slate-300 truncate max-w-[120px]">{listing.category}</span>
+              <span className="font-medium text-zinc-300 truncate max-w-[120px] hidden xs:inline">{listing.category}</span>
             </div>
           </div>
 
@@ -571,20 +585,21 @@ export const LiveDemoModal: React.FC<LiveDemoModalProps> = ({
         )}
 
           {/* Bottom Dock inside iframe container */}
-          <div className="p-3 bg-[#0d101a] border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <div className="p-3 bg-[#111114] border-t border-white/[0.1] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-zinc-400">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Full clean source code with developer handover documentation included</span>
             </div>
             <div className="flex items-center gap-3">
-              <span className="font-semibold text-white font-mono">
+              <span className="font-semibold text-[#F4F2ED] font-mono tabular-nums">
                 {formatPrice(listing.priceUSD, currency, listing.pricePKR)}
               </span>
               <button
+                type="button"
                 onClick={() => onBuy(listing)}
-                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition-colors flex items-center gap-1.5"
+                className="px-4 py-1.5 bg-[#2563EB] hover:bg-blue-500 text-white font-semibold rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                Buy Website
+                <span>Buy Website</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

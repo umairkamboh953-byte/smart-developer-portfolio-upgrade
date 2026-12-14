@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 
@@ -8,310 +8,23 @@ interface HeroShowcaseProps {
   animateIntro?: boolean;
 }
 
-const HERO_VIDEO_SRC = '/videos/developer-workspace.mp4';
 const LEAD_WORDS = ['Premium', 'Websites.'];
-const SUBHEAD_WORDS = ['Built', 'to', 'Grow', 'Your', 'Business.'];
+const SUBHEAD_LEAD_WORDS = ['Built', 'to'];
+const SUBHEAD_ACCENT_WORDS = ['Grow', 'Your', 'Business.'];
 
 export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   onExplore,
   onRequestCustom,
-  animateIntro = true,
 }) => {
-  const sectionRef = useRef<HTMLElement>(null);
-  const vid1Ref = useRef<HTMLVideoElement>(null);
-  const vid2Ref = useRef<HTMLVideoElement>(null);
-  const runIntroRef = useRef<boolean>(animateIntro);
-  const [videoReady, setVideoReady] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
-
-  // Preserve hero text & CTA entrance animation
-  useEffect(() => {
-    const shouldAnimateIntro = runIntroRef.current;
-    const section = sectionRef.current;
-    if (!section || !shouldAnimateIntro) return;
-
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (reducedMotion) return;
-
-    let disposed = false;
-    const anims: Animation[] = [];
-
-    const wordNodes = Array.from(
-      section.querySelectorAll<HTMLElement>('[data-hero-word]')
-    );
-    const fadeNodes = Array.from(
-      section.querySelectorAll<HTMLElement>('[data-hero-fade]')
-    );
-    const ruleNode = section.querySelector<HTMLElement>('[data-hero-rule]');
-
-    const easeOut = 'cubic-bezier(.16, 1, .3, 1)';
-    const easeInOut = 'cubic-bezier(.65, 0, .35, 1)';
-    const baseDelay = 820;
-    const wordStagger = [0, 105, 200, 285, 370, 460, 555];
-
-    let maxEnd = 0;
-    let lastAnim: Animation | null = null;
-
-    wordNodes.forEach((node, idx) => {
-      node.style.transform = 'translateY(115%)';
-      const delay = baseDelay + (wordStagger[idx] ?? idx * 95);
-      const anim = node.animate(
-        [{ transform: 'translateY(115%)' }, { transform: 'translateY(0)' }],
-        { delay, duration: 740, easing: easeOut, fill: 'forwards' }
-      );
-      anims.push(anim);
-      if (delay + 740 >= maxEnd) {
-        maxEnd = delay + 740;
-        lastAnim = anim;
-      }
-    });
-
-    fadeNodes.forEach((node, idx) => {
-      node.style.opacity = '0';
-      node.style.transform = 'translateY(18px)';
-      const delay = baseDelay + 230 + idx * 85;
-      const anim = node.animate(
-        [
-          { opacity: 0, transform: 'translateY(18px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ],
-        { delay, duration: 780, easing: easeOut, fill: 'forwards' }
-      );
-      anims.push(anim);
-      if (delay + 780 >= maxEnd) {
-        maxEnd = delay + 780;
-        lastAnim = anim;
-      }
-    });
-
-    if (ruleNode) {
-      ruleNode.style.transform = 'scaleX(0)';
-      ruleNode.style.transformOrigin = 'left center';
-      const delay = baseDelay + 410;
-      const anim = ruleNode.animate(
-        [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
-        { delay, duration: 860, easing: easeInOut, fill: 'forwards' }
-      );
-      anims.push(anim);
-      if (delay + 860 >= maxEnd) {
-        maxEnd = delay + 860;
-        lastAnim = anim;
-      }
-    }
-
-    if (lastAnim) {
-      (lastAnim as Animation).onfinish = () => {
-        if (disposed) return;
-        wordNodes.forEach((n) => {
-          n.style.transform = '';
-        });
-        fadeNodes.forEach((n) => {
-          n.style.opacity = '';
-          n.style.transform = '';
-        });
-        if (ruleNode) {
-          ruleNode.style.transform = '';
-          ruleNode.style.transformOrigin = '';
-        }
-        anims.forEach((a) => a.cancel());
-      };
-    }
-
-    return () => {
-      disposed = true;
-      anims.forEach((a) => a.cancel());
-    };
-  }, []);
-
-  // Seamless dual-video crossfade playback for zero jumps or black frames
-  useEffect(() => {
-    const section = sectionRef.current;
-    const vid1 = vid1Ref.current;
-    const vid2 = vid2Ref.current;
-    if (!section || !vid1 || !vid2 || videoFailed) return;
-
-    vid1.muted = true;
-    vid2.muted = true;
-
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (reducedMotion) return;
-
-    let disposed = false;
-    let rafId = 0;
-    let isInView = true;
-    let cur: HTMLVideoElement = vid1;
-    let nxt: HTMLVideoElement = vid2;
-    let crossfading = false;
-    let useNativeLoop = false;
-
-    const FADE_SEC = 0.85;
-
-    const revealActive = () => {
-      if (disposed) return;
-      cur.style.opacity = '1';
-      cur.style.zIndex = '1';
-      nxt.style.opacity = '0';
-      nxt.style.zIndex = '0';
-      setVideoReady(true);
-    };
-
-    const syncMetadataMode = () => {
-      if (disposed) return;
-      if (Number.isFinite(cur.duration) && cur.duration > 0 && cur.duration <= 2.4) {
-        useNativeLoop = true;
-        cur.loop = true;
-      } else {
-        useNativeLoop = false;
-        cur.loop = false;
-      }
-    };
-
-    const startPlayback = () => {
-      if (disposed || !isInView || document.hidden) return;
-      const playPromise = cur.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          // Graceful fallback stays visible if browser blocks autoplay
-        });
-      }
-    };
-
-    const tick = () => {
-      if (disposed) return;
-
-      if (
-        !useNativeLoop &&
-        !crossfading &&
-        isInView &&
-        !document.hidden &&
-        Number.isFinite(cur.duration) &&
-        cur.duration > FADE_SEC * 2 &&
-        cur.currentTime >= cur.duration - FADE_SEC
-      ) {
-        crossfading = true;
-        nxt.getAnimations().forEach((a) => a.cancel());
-        nxt.loop = false;
-        nxt.currentTime = 0;
-        nxt.style.opacity = '0';
-        nxt.style.zIndex = '2';
-        cur.style.zIndex = '1';
-
-        const p = nxt.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            if (disposed) return;
-            const fadeAnim = nxt.animate(
-              [{ opacity: 0 }, { opacity: 1 }],
-              { duration: Math.round(FADE_SEC * 1000), easing: 'ease-in-out', fill: 'forwards' }
-            );
-            fadeAnim.onfinish = () => {
-              if (disposed) return;
-              nxt.style.opacity = '1';
-              fadeAnim.cancel();
-              cur.pause();
-              cur.currentTime = 0;
-              cur.style.opacity = '0';
-              cur.style.zIndex = '0';
-              nxt.style.zIndex = '1';
-              const prev = cur;
-              cur = nxt;
-              nxt = prev;
-              crossfading = false;
-            };
-          }).catch(() => {
-            crossfading = false;
-          });
-        } else {
-          crossfading = false;
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    const handleLoadedData = () => {
-      revealActive();
-      syncMetadataMode();
-      startPlayback();
-    };
-
-    const handleError = () => {
-      if (!disposed) {
-        setVideoFailed(true);
-      }
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        cur.pause();
-        nxt.pause();
-      } else if (isInView) {
-        startPlayback();
-      }
-    };
-
-    vid1.addEventListener('loadedmetadata', syncMetadataMode);
-    vid1.addEventListener('loadeddata', handleLoadedData);
-    vid1.addEventListener('error', handleError);
-    vid2.addEventListener('error', handleError);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    if (vid1.readyState >= 2) {
-      handleLoadedData();
-    } else {
-      startPlayback();
-    }
-
-    const observer =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            (entries) => {
-              isInView = entries[0]?.isIntersecting ?? true;
-              if (isInView && !document.hidden) {
-                startPlayback();
-              } else {
-                cur.pause();
-                nxt.pause();
-              }
-            },
-            { threshold: 0.05 }
-          )
-        : null;
-    observer?.observe(section);
-
-    rafId = window.requestAnimationFrame(tick);
-
-    return () => {
-      disposed = true;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      observer?.disconnect();
-      vid1.removeEventListener('loadedmetadata', syncMetadataMode);
-      vid1.removeEventListener('loadeddata', handleLoadedData);
-      vid1.removeEventListener('error', handleError);
-      vid2.removeEventListener('error', handleError);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      vid1.getAnimations().forEach((a) => a.cancel());
-      vid2.getAnimations().forEach((a) => a.cancel());
-      vid1.pause();
-      vid2.pause();
-    };
-  }, [videoFailed]);
-
   return (
     <section
-      ref={sectionRef}
-      className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 md:pt-24 md:pb-28 lg:py-32 min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] flex items-center overflow-hidden border-b border-white/[0.08] bg-[#07080A]"
+      className="relative pt-10 pb-24 sm:pt-16 sm:pb-20 lg:py-24 min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] flex items-center overflow-hidden border-b border-white/[0.09] bg-[#09090B]"
     >
-      {/* Full-Screen Hero Background Layer (Bright studio showcase + Seamless Video Loop + Measured Contrast Scrim) */}
+      {/* Full-Bleed Architectural Workspace Layer */}
       <div
-        className="absolute inset-0 pointer-events-none select-none overflow-hidden bg-[#07080A]"
+        className="absolute inset-0 pointer-events-none select-none overflow-hidden bg-[#09090B]"
         aria-hidden="true"
       >
-        {/* Crisp studio fallback backdrop (bright & focused on mobile and desktop) */}
         <picture className="block w-full h-full">
           <source
             type="image/webp"
@@ -327,188 +40,134 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             fetchPriority="high"
             decoding="sync"
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-cover object-[76%_38%] sm:object-[68%_42%] lg:object-center brightness-120 contrast-105 saturate-110 transition-opacity duration-500 ${
-              videoReady && !videoFailed ? 'opacity-0' : 'opacity-95'
-            }`}
+            className="w-full h-full object-cover object-[72%_24%] sm:object-[68%_36%] lg:object-[78%_center] brightness-105 contrast-105 opacity-75 sm:opacity-85 lg:opacity-90"
           />
         </picture>
 
-        {/* Primary & Secondary Crossfade Video Elements */}
-        {!videoFailed && (
-          <>
-            <video
-              ref={vid1Ref}
-              src={HERO_VIDEO_SRC}
-              autoPlay
-              muted
-              playsInline
-              preload="auto"
-              style={{ objectFit: 'cover', zIndex: 1 }}
-              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-110 contrast-105 opacity-0 transition-opacity duration-500 pointer-events-none"
-            />
-            <video
-              ref={vid2Ref}
-              src={HERO_VIDEO_SRC}
-              muted
-              playsInline
-              preload="auto"
-              style={{ objectFit: 'cover', zIndex: 0 }}
-              className="absolute inset-0 w-full h-full object-cover object-[72%_center] lg:object-center brightness-110 contrast-105 opacity-0 pointer-events-none"
-            />
-          </>
-        )}
-
-        {/* Measured Readability Scrims */}
+        {/* High-contrast directional scrims ensuring >= 7:1 editorial ink legibility */}
         <div
-          className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#07080A]/55 via-[#07080A]/35 to-[#07080A]/94"
+          className="lg:hidden absolute inset-0 bg-gradient-to-b from-[#09090B]/70 via-[#09090B]/82 to-[#09090B]/95"
           style={{ zIndex: 2 }}
         />
         <div
-          className="lg:hidden absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(7,8,10,0.58)_0%,rgba(7,8,10,0.18)_68%,transparent_100%)]"
-          style={{ zIndex: 3 }}
-        />
-        <div
-          className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#07080A]/88 via-[#07080A]/45 to-transparent"
+          className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#09090B] via-[#09090B]/82 to-[#09090B]/20"
           style={{ zIndex: 2 }}
         />
         <div
-          className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#07080A]/25 via-transparent to-[#07080A]/92"
+          className="hidden lg:block absolute inset-0 bg-gradient-to-b from-[#09090B]/30 via-transparent to-[#09090B]/90"
           style={{ zIndex: 3 }}
         />
       </div>
 
-      {/* Subtle architectural rim glow */}
-      <div
-        className="absolute -top-16 left-1/2 lg:left-1/4 -translate-x-1/2 w-[110%] max-w-[680px] h-[320px] bg-gradient-to-b from-sky-400/15 via-blue-500/8 to-transparent blur-3xl pointer-events-none z-[4]"
-        aria-hidden="true"
-      />
-
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Typographic Hierarchy & Primary CTAs */}
-          <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
-            <div
-              data-hero-fade
-              className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-medium tracking-[0.14em] uppercase text-sky-300/95"
-            >
-              <span>Elvora Vision Studio</span>
-              <span aria-hidden="true" className="text-white/30">·</span>
-              <span className="text-zinc-200">Production Web Engineering</span>
-            </div>
+        <motion.div
+          initial={{ opacity: 0.94, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-2xl lg:max-w-3xl space-y-5 sm:space-y-6 text-left"
+        >
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono tracking-[0.14em] uppercase text-zinc-300">
+            <span className="inline-block w-5 h-[2px] bg-[#2563EB] shrink-0" aria-hidden="true" />
+            <span className="text-[#F4F2ED]">Elvora Vision Studio</span>
+            <span aria-hidden="true" className="text-white/30">·</span>
+            <span className="text-zinc-300">Web Architecture &amp; Source Delivery</span>
+          </div>
 
-            {/* Word-by-word masked headline rise */}
-            <h1
-              aria-label="Premium Websites. Built to Grow Your Business."
-              className="font-extrabold tracking-[-0.03em] text-white leading-[1.08] text-3xl sm:text-4xl md:text-5xl lg:text-6xl drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)] [text-wrap:balance]"
-              style={{ fontSize: 'clamp(2.05rem, 4.8vw, 3.75rem)' }}
-            >
-              <span className="inline">
-                {LEAD_WORDS.map((word, idx) => (
+          <h1
+            aria-label="Premium Websites. Built to Grow Your Business."
+            className="font-bold tracking-[-0.03em] text-[#F4F2ED] leading-[1.05] [text-wrap:balance]"
+            style={{ fontSize: 'clamp(2.15rem, 4.8vw, 4.1rem)' }}
+          >
+            <span className="block">
+              {LEAD_WORDS.map((word, idx) => (
+                <React.Fragment key={word}>
+                  <span className="inline-block">{word}</span>
+                  {idx < LEAD_WORDS.length - 1 && (
+                    <span className="inline-block w-[0.24em]" aria-hidden="true" />
+                  )}
+                </React.Fragment>
+              ))}
+            </span>
+            <span className="block mt-1">
+              {SUBHEAD_LEAD_WORDS.map((word) => (
+                <React.Fragment key={word}>
+                  <span className="inline-block">{word}</span>
+                  <span className="inline-block w-[0.24em]" aria-hidden="true" />
+                </React.Fragment>
+              ))}
+              <span className="font-editorial italic font-medium text-white">
+                {SUBHEAD_ACCENT_WORDS.map((word, idx) => (
                   <React.Fragment key={word}>
-                    <span className="inline-block overflow-hidden align-top pb-[0.14em] -mb-[0.14em]">
-                      <span data-hero-word className="inline-block text-white">
-                        {word}
-                      </span>
-                    </span>
-                    {idx < LEAD_WORDS.length - 1 && (
-                      <span className="inline-block w-[0.24em]" aria-hidden="true" />
-                    )}
-                  </React.Fragment>
-                ))}
-              </span>{' '}
-              <span className="inline">
-                {SUBHEAD_WORDS.map((word, idx) => (
-                  <React.Fragment key={word}>
-                    <span className="inline-block overflow-hidden align-top pb-[0.14em] -mb-[0.14em]">
-                      <span
-                        data-hero-word
-                        className="inline-block text-transparent bg-clip-text bg-gradient-to-b from-white via-zinc-100 to-sky-200"
-                      >
-                        {word}
-                      </span>
-                    </span>
-                    {idx < SUBHEAD_WORDS.length - 1 && (
-                      <span className="inline-block w-[0.24em]" aria-hidden="true" />
+                    <span className="inline-block">{word}</span>
+                    {idx < SUBHEAD_ACCENT_WORDS.length - 1 && (
+                      <span className="inline-block w-[0.22em]" aria-hidden="true" />
                     )}
                   </React.Fragment>
                 ))}
               </span>
-            </h1>
+            </span>
+          </h1>
 
-            {/* Supporting Text */}
-            <p
-              data-hero-fade
-              className="text-sm sm:text-base md:text-[17px] text-zinc-200 max-w-xl mx-auto lg:mx-0 leading-relaxed drop-shadow-[0_2px_16px_rgba(0,0,0,0.9)]"
+          <p className="text-sm sm:text-base md:text-[17px] text-zinc-200 max-w-xl leading-relaxed">
+            Acquire turnkey production websites with full unminified source code, or partner with our engineering studio to build bespoke web platforms from scratch.
+          </p>
+
+          <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-start gap-3">
+            <motion.button
+              type="button"
+              onClick={onExplore}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.99 }}
+              transition={{ duration: 0.16 }}
+              className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#09090B] bg-[#F4F2ED] hover:bg-white rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer group"
             >
-              Discover ready-made websites and bespoke web applications engineered for modern businesses seeking a decisive online presence.
-            </p>
+              <span>Explore Websites</span>
+              <ArrowRight className="w-4 h-4 text-[#2563EB] group-hover:translate-x-0.5 transition-transform duration-200" />
+            </motion.button>
 
-            {/* Interactive Motion Spring CTAs */}
-            <div
-              data-hero-fade
-              className="pt-1 sm:pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3"
+            <motion.button
+              type="button"
+              onClick={onRequestCustom}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.99 }}
+              transition={{ duration: 0.16 }}
+              className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#F4F2ED] bg-[#111114]/95 hover:bg-[#17171B] border border-white/25 hover:border-[#2563EB]/70 rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <motion.button
-                onClick={onExplore}
-                whileHover={{ y: -2, scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-[#07080A] bg-white hover:bg-zinc-200 rounded-xl shadow-[0_10px_30px_rgba(255,255,255,0.16)] transition-all flex items-center justify-center gap-2 cursor-pointer group"
-              >
-                <span>Explore Websites</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
-              </motion.button>
+              <span>Request a Custom Website</span>
+            </motion.button>
+          </div>
 
-              <motion.button
-                onClick={onRequestCustom}
-                whileHover={{ y: -2, scale: 1.01 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="w-full sm:w-auto min-h-[48px] px-7 py-3.5 text-sm font-semibold text-white bg-[#0C0E13]/75 backdrop-blur-md hover:bg-white/[0.12] border border-white/25 hover:border-white/45 rounded-xl shadow-lg shadow-black/40 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Request a Custom Website</span>
-              </motion.button>
-            </div>
-
-            {/* Unified Architectural Bottom Specification Bar (No boxy clutter) */}
-            <div className="pt-4 sm:pt-6 max-w-xl mx-auto lg:mx-0">
-              <div
-                data-hero-rule
-                className="h-px w-full bg-gradient-to-r from-white/35 via-white/15 to-transparent mb-4 sm:mb-5"
-                aria-hidden="true"
-              />
-              <div
-                data-hero-fade
-                className="grid grid-cols-3 divide-x divide-white/15 text-center sm:text-left"
-              >
-                <div className="pr-2 sm:pr-5">
-                  <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
-                    Full Source Code
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
-                    Clean &amp; unminified
-                  </div>
+          {/* Architectural Specification Strip */}
+          <div className="pt-4 sm:pt-6 max-w-xl">
+            <div className="h-px w-full bg-white/20 mb-4 sm:mb-5" aria-hidden="true" />
+            <div className="grid grid-cols-3 divide-x divide-white/15 text-left">
+              <div className="pr-2.5 sm:pr-6">
+                <div className="text-[11px] sm:text-xs font-semibold text-[#F4F2ED] leading-tight">
+                  Full Source Code
                 </div>
-                <div className="px-2 sm:px-5">
-                  <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
-                    Live Web Demos
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
-                    Desktop &amp; mobile
-                  </div>
+                <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight font-mono">
+                  Clean &amp; unminified
                 </div>
-                <div className="pl-2 sm:pl-5">
-                  <div className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
-                    Global Delivery
-                  </div>
-                  <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight">
-                    US, UK, PK, CA, AU
-                  </div>
+              </div>
+              <div className="px-2.5 sm:px-6">
+                <div className="text-[11px] sm:text-xs font-semibold text-[#F4F2ED] leading-tight">
+                  Live Web Demos
+                </div>
+                <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight font-mono">
+                  Desktop &amp; mobile
+                </div>
+              </div>
+              <div className="pl-2.5 sm:pl-6">
+                <div className="text-[11px] sm:text-xs font-semibold text-[#F4F2ED] leading-tight">
+                  Global Delivery
+                </div>
+                <div className="text-[10px] sm:text-[11px] text-zinc-300 mt-1 leading-tight font-mono">
+                  US, UK, PK, CA, AU
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     </section>
   );
